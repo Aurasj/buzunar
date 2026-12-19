@@ -72,30 +72,49 @@ fun SharedPreferences.storePlanning(data:Planning){edit().putString("planning",d
         TextButton(edit,Modifier.fillMaxWidth()){Text(tr("Set weekly budget & payday","Setează bugetul și ziua salariului"))}
         return
     }
-    Column(Modifier.fillMaxWidth().clip(round).background(gray).clickable(onClick=edit).padding(15.dp),
-        verticalArrangement=Arrangement.spacedBy(9.dp)){
+    var expanded by rememberSaveable(o.monday.toString(),b.weekly){mutableStateOf(false)}
+    val details=b.weekly==0L || expanded
+    Column(Modifier.fillMaxWidth().clip(round).background(gray)){
         if(b.weekly>0){
             val ratio=o.weeklySpent.toDouble()/b.weekly
-            val over=ratio>1
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.weight(1f)){T(tr("Weekly budget","Buget săptămânal"),17)}
-                T(String.format(tr.locale,"%.0f%%",ratio*100),16,if(over)red else green)
+            val over=o.weeklySpent>b.weekly
+            val toggle=if(expanded)tr("Collapse budget","Restrânge bugetul")
+                else tr("Show budget details","Arată detaliile bugetului")
+            Column(Modifier.fillMaxWidth().clickable(onClickLabel=toggle,role=androidx.compose.ui.semantics.Role.Button){
+                expanded=!expanded
+            }.padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                T(tr("Weekly budget","Buget săptămânal"),17)
+                Box(Modifier.fillMaxWidth().height(9.dp).clip(round).background(Color(0xFF464C50))){
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(if(over)1f else ratio.toFloat()).background(green))
+                    if(over)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth((1-1/ratio).toFloat().coerceAtLeast(.01f)).background(red))
+                }
             }
-            Box(Modifier.fillMaxWidth().height(9.dp).clip(round).background(Color(0xFF464C50))){
-                Box(Modifier.fillMaxHeight().fillMaxWidth(if(over)1f else ratio.toFloat()).background(green))
-                if(over)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth((1-1/ratio).toFloat().coerceAtLeast(.01f)).background(red))
-            }
-            if(!hidden)Text(cash(o.weeklySpent)+" / "+cash(b.weekly),fontSize=15.sp)
-            if(over)Text(if(hidden)tr("Above target","Buget depășit") else tr("Over target by ","Depășire de ")+cash(o.weeklySpent-b.weekly),color=red)
-            else if(!hidden)Text(tr("Left this week · ","Mai ai săptămâna asta · ")+cash(b.weekly-o.weeklySpent),color=green)
         }
-        if(o.payday!=null){
-            if(b.weekly>0)HorizontalDivider(color=Color(0xFF44484E))
-            T(tr("Until payday","Până la salariu")+" · "+tr.date(o.payday.toString()),16)
-            if(o.available<0 && !hidden)T(tr("Shortfall ","Deficit ")+cash(-o.available),18,red)
-            else T(cash(o.daily)+tr(" / day"," / zi"),21,green)
-            Text(tr("Available ","Disponibil ")+cash(o.available)+" · "+o.days+(if(o.days==1)tr(" day"," zi") else tr(" days"," zile")),fontSize=14.sp)
-            if(!hidden)Text(tr("Reserved for payments · ","Rezervat pentru plăți · ")+cash(o.due+o.scheduled),fontSize=14.sp)
+        if(details){
+            Column(Modifier.fillMaxWidth().padding(start=15.dp,end=15.dp,top=if(b.weekly>0)0.dp else 15.dp,bottom=6.dp),
+                verticalArrangement=Arrangement.spacedBy(9.dp)){
+                if(b.weekly>0){
+                    val over=o.weeklySpent>b.weekly
+                    T(String.format(tr.locale,"%.1f%%",100.0*o.weeklySpent/b.weekly),16,if(over)red else green)
+                    if(hidden)Text(tr("Tap the eye to see amounts.","Apasă pe ochi pentru a vedea sumele."))
+                    else {
+                        Text(cash(o.weeklySpent)+" / "+cash(b.weekly),fontSize=15.sp)
+                        if(over)Text(tr("Over target by ","Depășire de ")+cash(o.weeklySpent-b.weekly),color=red)
+                        else Text(tr("Left this week · ","Mai ai săptămâna asta · ")+cash(b.weekly-o.weeklySpent),color=green)
+                    }
+                }
+                if(o.payday!=null){
+                    if(b.weekly>0)HorizontalDivider(color=Color(0xFF44484E))
+                    T(tr("Until payday","Până la salariu")+" · "+tr.date(o.payday.toString()),16)
+                    if(o.available<0 && !hidden)T(tr("Shortfall ","Deficit ")+cash(-o.available),18,red)
+                    else T(cash(o.daily)+tr(" / day"," / zi"),21,green)
+                    Text(tr("Available ","Disponibil ")+cash(o.available)+" · "+o.days+(if(o.days==1)tr(" day"," zi") else tr(" days"," zile")),fontSize=14.sp)
+                    if(!hidden)Text(tr("Reserved for payments · ","Rezervat pentru plăți · ")+cash(o.due+o.scheduled),fontSize=14.sp)
+                }
+                TextButton(onClick=edit,modifier=Modifier.fillMaxWidth()){
+                    Text(tr("Edit budget & payday","Modifică bugetul și ziua salariului"))
+                }
+            }
         }
     }
 }
