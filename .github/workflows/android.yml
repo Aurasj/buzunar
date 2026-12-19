@@ -35,7 +35,9 @@ jobs:
             printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
           fi
           emulator -list-avds
-          emulator -avd test -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 2048 > /tmp/emulator.log 2>&1 &
+          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          echo "disk.dataPartition.size=1536M" >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          emulator -avd test -partition-size 1536 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 2048 > /tmp/emulator.log 2>&1 &
           sleep 4
           kill -0 $! || { cat /tmp/emulator.log; exit 1; }
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail /tmp/emulator.log; exit 1; }
