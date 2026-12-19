@@ -19,14 +19,14 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Test and assemble
-        run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
+        run: gradle --no-daemon testReleaseUnitTest assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: Buzunar-Android
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Buzunar-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: Unit-test-results
-          path: app/build/test-results/testDebugUnitTest/*.xml
+          path: app/build/test-results/testReleaseUnitTest/*.xml
