@@ -89,10 +89,14 @@ import androidx.compose.ui.text.style.TextOverflow
                     cat=if(it=="Income")"Salary" else last
                     error=""
                 }
-                if(lending)Choices(listOf("Lent","Borrowed"),kind){kind=it}
+                if(lending){
+                    Choices(listOf("Lent","Borrowed"),kind){kind=it}
+                    Text(if(kind=="Lent")tr("They will pay you back.", "Persoana îți va da banii înapoi.")
+                        else tr("You will pay them back.", "Tu îi vei da banii înapoi."))
+                }
             }else T(when{
                 start->tr("Starting balance","Sold inițial")
-                loan!=null->tr("Repayment","Rambursare")+" · "+loan.title
+                loan!=null->if(loan.kind=="Lent")tr("Money back from ","Bani recuperați de la ")+loan.title else tr("Paid back to ","Bani returnați către ")+loan.title
                 else->tr.label(kind)
             })
             OutlinedTextField(amount,{amount=it;error=""},Modifier.fillMaxWidth().focusRequester(focus),

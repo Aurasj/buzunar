@@ -38,22 +38,18 @@ class WideWidget:PocketWidget()
 
 suspend fun refreshWidgets(ctx:Context){
     val manager=AppWidgetManager.getInstance(ctx)
-    val prefs=settings(ctx)
     val tr=display(ctx)
-    val m=YearMonth.now()
     val data by lazy { MainActivity.journal(ctx) }
     for(wide in listOf(false,true)){
         val cls=if(wide)WideWidget::class.java else PocketWidget::class.java
         val ids=manager.getAppWidgetIds(ComponentName(ctx,cls))
         if(ids.isEmpty())continue
-        val rows=if(prefs.getBoolean("widgetAmounts",false)&&!prefs.getBoolean("appLock",false))data.snapshot() else emptyList()
-        val visible=rows.isNotEmpty()&&!prefs.getBoolean("appLock",false)&&prefs.getBoolean("widgetAmounts",false)
+        val count=data.snapshot().onDay(LocalDate.now()).size
         val view=RemoteViews(ctx.packageName,if(wide)R.layout.widget_wide else R.layout.widget_small)
-        view.setTextViewText(R.id.balance,if(visible)tr.amount(rows.balance(m)) else "••••")
-        if(wide){
-            val monthly=rows.month(m)
-            view.setTextViewText(R.id.detail,if(visible)"+"+tr.amount(monthly.total("Income"))+"   −"+tr.amount(monthly.total("Expense")) else tr("Open Buzunar","Deschide Buzunar"))
-        }
+        val title=if(count==1)tr("1 entry today","1 tranzacție azi")
+            else tr("$count entries today","$count tranzacții azi")
+        view.setTextViewText(R.id.balance,title)
+        if(wide)view.setTextViewText(R.id.detail,tr("Tap + to add a transaction","Apasă + pentru o tranzacție nouă"))
         view.setOnClickPendingIntent(R.id.pocket,launch(ctx))
         view.setOnClickPendingIntent(R.id.add,launch(ctx,true))
         view.setContentDescription(R.id.add,tr("Add","Adaugă"))
@@ -105,13 +101,11 @@ fun schedulePocket(ctx:Context){
     WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("pocket-maintenance",ExistingPeriodicWorkPolicy.KEEP,job)
 }
 
-@Composable fun BackgroundSettings(lock:AppLock){
+@Composable fun BackgroundSettings(){
     val ctx=LocalContext.current
     val tr=LocalDisplay.current
     val prefs=settings(ctx)
-    val scope=rememberCoroutineScope()
     var enabled by remember{mutableStateOf(prefs.getBoolean("alerts",false)&&NotificationManagerCompat.from(ctx).areNotificationsEnabled())}
-    var visible by remember{mutableStateOf(prefs.getBoolean("widgetAmounts",false))}
     var denied by remember{mutableStateOf(false)}
     fun setAlerts(value:Boolean){
         enabled=value
@@ -133,11 +127,6 @@ fun schedulePocket(ctx:Context){
     T(tr("Widgets","Widgeturi"))
     Text(tr("Long press the home screen → Widgets → Buzunar. Choose 2×2 or 4×2.",
         "Ține apăsat pe ecranul principal → Widgeturi → Buzunar. Alege 2×2 sau 4×2."))
-    Text(if(lock.enabled)tr("Amounts hidden by app lock.","Sumele sunt ascunse prin blocarea aplicației.")
-        else tr("Show widget amounts","Afișează sumele în widget"))
-    Switch(checked=visible&&!lock.enabled,enabled=!lock.enabled,onCheckedChange={
-        visible=it
-        prefs.edit().putBoolean("widgetAmounts",it).apply()
-        scope.launch{refreshWidgets(ctx)}
-    })
+    Text(tr("Widgets show today’s transaction count and a shortcut to add a transaction. Amounts stay private.",
+        "Widgeturile arată câte tranzacții ai azi. Apasă + ca să adaugi una. Sumele rămân ascunse."))
 }

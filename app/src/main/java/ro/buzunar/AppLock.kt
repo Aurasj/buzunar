@@ -27,7 +27,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 
-private enum class Request { UNLOCK, ENABLE, DISABLE }
+private enum class Request { UNLOCK, ENABLE, DISABLE, REVEAL }
 
 // Only the opt-in survives process death. Never restore an unlocked session from a Bundle.
 class AppLock(app: Application) : AndroidViewModel(app) {
@@ -45,7 +45,7 @@ class AppLock(app: Application) : AndroidViewModel(app) {
         private set
     private var autoPrompt = enabled
 
-    fun attach(activity: FragmentActivity): BiometricPrompt {
+    fun attach(activity: MainActivity): BiometricPrompt {
         secureWindow(activity)
         return BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
             object : BiometricPrompt.AuthenticationCallback() {
@@ -53,6 +53,11 @@ class AppLock(app: Application) : AndroidViewModel(app) {
                     val request = pending ?: return
                     pending = null
                     message = ""
+                    if (request == Request.REVEAL) {
+                        if (!locked && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+                            activity.privateAmounts = false
+                        return
+                    }
                     if (request != Request.UNLOCK) {
                         enabled = request == Request.ENABLE
                         prefs.edit().putBoolean("appLock", enabled).apply()
@@ -64,8 +69,10 @@ class AppLock(app: Application) : AndroidViewModel(app) {
                     autoPrompt = false
                 }
                 override fun onAuthenticationError(code: Int, reason: CharSequence) {
+                    val showing = pending == Request.REVEAL
                     pending = null
-                    message = reason.toString()
+                    message = if (showing && code in listOf(BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                        BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_CANCELED)) "" else reason.toString()
                 }
                 override fun onAuthenticationFailed() {
                     message = tr("Not recognized. Try again.", "Nu te-am recunoscut. Încearcă din nou.")
@@ -90,31 +97,36 @@ class AppLock(app: Application) : AndroidViewModel(app) {
         if (locked && autoPrompt && !busy) request(activity, prompt)
     }
 
-    fun request(activity: FragmentActivity, prompt: BiometricPrompt) {
+    fun request(activity: FragmentActivity, prompt: BiometricPrompt, reveal: Boolean = false) {
         if (busy || activity.supportFragmentManager.isStateSaved ||
             !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         autoPrompt = false
         message = ""
+        if (reveal && locked) return
+        val allowed = if (reveal) Authenticators.BIOMETRIC_STRONG else methods
         val keyguard = activity.getSystemService(KeyguardManager::class.java)
         if (keyguard?.isDeviceSecure != true ||
-            BiometricManager.from(activity).canAuthenticate(methods) != BiometricManager.BIOMETRIC_SUCCESS) {
-            message = tr("Set up a screen lock in Android settings, then try again.",
+            BiometricManager.from(activity).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+            message = if (reveal) tr("Strong biometrics unavailable. Check your fingerprint settings.", "Biometria nu este disponibilă. Verifică setările amprentei.") else tr("Set up a screen lock in Android settings, then try again.",
                 "Configurează blocarea ecranului în setările Android și încearcă din nou.")
             return
         }
         val purpose = when {
+            reveal -> Request.REVEAL
             locked -> Request.UNLOCK
             enabled -> Request.DISABLE
             else -> Request.ENABLE
         }
         val title = when (purpose) {
+            Request.REVEAL -> tr("Show amounts", "Afișează sumele")
             Request.UNLOCK -> tr("Unlock Buzunar", "Deblochează Buzunar")
             Request.ENABLE -> tr("Enable app lock", "Activează blocarea")
             Request.DISABLE -> tr("Disable app lock", "Dezactivează blocarea")
         }
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
-            .setAllowedAuthenticators(methods)
+            .setAllowedAuthenticators(allowed)
+            .apply { if (reveal) setNegativeButtonText(tr("Cancel", "Anulează")) }
             .build()
         pending = purpose
         try {

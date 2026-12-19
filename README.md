@@ -36,6 +36,10 @@ A password-protected .buzunar file includes ledger rows, loan links, imported Do
 
 Optional daily copies update a single separate file. The provider must allow a persistent write grant. Keep independent dated exports too. A device-bound Android Keystore key protects the locally stored daily-copy password. A lost phone or a reinstall still requires the original password to open the portable file.
 
-Schedules use the original date as their anchor. Pausing skips missed dates, stopping keeps historical entries. WorkManager checks locally every six hours subject to Android scheduling, with catch-up on open. Alerts and widget balances are opt-in. Sheets imports only run on app launch or manual sync. Long-press Home and choose Widgets to add the compact or wide Buzunar widget.
+Schedules use the original date as their anchor. Pausing skips missed dates, stopping keeps historical entries. WorkManager checks locally every six hours subject to Android scheduling, with catch-up on open. Alerts are opt-in. Both widgets show today's transaction count and a quick-add button. They never show amounts. Sheets imports only run on app launch or manual sync. Long-press Home and choose Widgets to add the compact or wide Buzunar widget.
+
+Home and Stats hide summary amounts by default. Each reveal requires strong biometric authentication, independently of the optional app lock. Individual transactions remain visible on Home (today) and in History (selected month). History search ignores case and diacritics.
+
+Record repayments against the original loan. Lending increases the amount owed to you. Borrowing increases the amount you owe. Rent goes under expenses and can be scheduled as a recurring payment.
 
 Pending device checks for 0.4.0: upgrade from 0.2.0 without data loss, lock and file picker return, manual and daily backup recovery, repeated sync, month end and leap dates, permission denial, widget privacy and quick entry.

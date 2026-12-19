@@ -157,3 +157,12 @@ interface Journal {
 abstract class Ledger:RoomDatabase() {
     abstract fun journal():Journal
 }
+
+private val marks = Regex("\\p{M}+")
+fun String.searchKey():String = java.text.Normalizer.normalize(trim().lowercase(java.util.Locale.ROOT),
+    java.text.Normalizer.Form.NFD).replace(marks,"")
+
+fun List<Entry>.onDay(date:LocalDate):List<Entry> {
+    val day = date.toString()
+    return filter { it.day == day && it.kind != "Opening" }
+}

@@ -2,6 +2,7 @@ package ro.buzunar
 
 import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -39,8 +40,14 @@ class MainActivity: FragmentActivity(){
     private val lock: AppLock by viewModels()
     private lateinit var prompt: BiometricPrompt
 
+    var today by mutableStateOf(LocalDate.now())
+        private set
+    fun toggleAmounts(){
+        if(privateAmounts) lock.request(this,prompt,reveal=true) else privateAmounts=true
+    }
     override fun onResume() {
         super.onResume()
+        today=LocalDate.now()
         window.decorView.post {
             if (!isFinishing && !isDestroyed) lock.resume(this, prompt)
         }
@@ -63,6 +70,14 @@ class MainActivity: FragmentActivity(){
         super.onCreate(savedInstanceState)
         quickAdd=savedInstanceState==null&&intent.action=="ro.buzunar.ADD"
         schedulePocket(this)
+        lifecycleScope.launch {
+            this@MainActivity.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while(true){
+                    today=LocalDate.now()
+                    kotlinx.coroutines.delay(1000L*(60-LocalTime.now().second))
+                }
+            }
+        }
         enableEdgeToEdge()
         prompt=lock.attach(this)
         val dao=journal(this)
@@ -115,7 +130,7 @@ class MainActivity: FragmentActivity(){
     val activity=LocalContext.current as MainActivity
     val scope=activity.lifecycleScope
     val custom by remember{dao.observeCategories()}.collectAsState(initial=emptyList())
-    LaunchedEffect(all,tr,lock.enabled){refreshWidgets(activity)}
+    LaunchedEffect(all,tr,activity.today){refreshWidgets(activity)}
     CompositionLocalProvider(LocalCategories provides custom.associateBy{it.name}){
     val hide=activity.privateAmounts
     var page by rememberSaveable {mutableStateOf("Home")}
@@ -159,7 +174,7 @@ class MainActivity: FragmentActivity(){
             Spacer(Modifier.weight(1f))
             if(opening==null&&page=="Home") TextButton({page="Backup"}){Text(tr("Restore","Restaurare"))}
             if(opening!=null && page in listOf("Home","Loans","Settings","Stats")){
-                IconButton(onClick={activity.privateAmounts=!activity.privateAmounts},modifier=Modifier.size(48.dp),
+                IconButton(onClick={activity.toggleAmounts()},modifier=Modifier.size(48.dp),
                     colors=IconButtonDefaults.iconButtonColors(containerColor=if(hide)gray else green,contentColor=if(hide)Color.White else black)){
                     Icon(if(hide)Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         if(hide)tr("Show balances","Arată soldurile") else tr("Hide balances","Ascunde soldurile"),
@@ -167,6 +182,8 @@ class MainActivity: FragmentActivity(){
                 }
             }
         }
+        if(hide && !lock.busy && lock.message.isNotBlank() && page in listOf("Home","Stats","Loans"))
+            Text(lock.message,color=red)
         key(page,opening==null&&page!="Backup"){
         val refresh=page=="Home" && cloud.linked && opening!=null
         val content:@Composable ()->Unit={
@@ -176,7 +193,7 @@ class MainActivity: FragmentActivity(){
                         "Backup"->Backup(dao,cloud,opening!=null,applyDisplay)
                         "Categories"->Categories(dao)
                         "Plans"->Plans(dao,tr::amount)
-                        "Alerts"->BackgroundSettings(lock)
+                        "Alerts"->BackgroundSettings()
                     }
                 }
             }else if(opening==null||page=="Form"){
@@ -206,29 +223,31 @@ class MainActivity: FragmentActivity(){
                             Money(bal,34)
                         }
                         MetricCards(
-                            Metric(tr("Income","Venituri"),tr.amount(month.total("Income")),green),
-                            Metric(tr("Expenses","Cheltuieli"),tr.amount(month.total("Expense")),red)
+                            Metric(tr("Income","Venituri"),cash(month.total("Income")),green),
+                            Metric(tr("Expenses","Cheltuieli"),cash(month.total("Expense")),red)
                         )
                         MetricCards(
-                            Metric(tr("Owed to you","Ai de primit"),cash(all.outstanding("Lent",m)),green),
-                            Metric(tr("You owe","Ai de dat"),cash(all.outstanding("Borrowed",m)),red)
+                            Metric(tr("Owed to you","Ai de recuperat"),cash(all.outstanding("Lent",m)),green),
+                            Metric(tr("You owe","Ai de restituit"),cash(all.outstanding("Borrowed",m)),red)
                         ){page="Loans"}
                         Row(verticalAlignment=Alignment.CenterVertically){
-                            Box(Modifier.weight(1f)){T(tr("Recent transactions","Ultimele tranzacții"),18)}
-                            TextButton({page="History"}){Text(tr("View all","Vezi tot"))}
+                            Box(Modifier.weight(1f)){T(tr("Today’s transactions","Tranzacții de azi"),18)}
+                            TextButton({period=YearMonth.from(activity.today).toString();page="History"}){Text(tr("View all","Vezi tot"))}
                         }
                         if(cloud.status.isNotBlank()) Text(tr.syncText(cloud.status),fontSize=13.sp,color=Color.LightGray)
-                        Transactions(rows.take(5),tr::amount){open(it)}
+                        val daily=remember(all,activity.today){all.onDay(activity.today)}
+                        if(daily.isEmpty())Text(tr("No transactions today.","Nicio tranzacție azi."))
+                        else Transactions(daily,tr::amount){open(it)}
                     }
                     "History"->History(m,rows,tr::amount){open(it)}
-                    "Stats"->Stats(m,all,tr::amount,::cash){open(it)}
+                    "Stats"->Stats(m,all,::cash)
                     "Loans"->{
                         T(tr("Loans · all dates","Împrumuturi · toate datele"))
                         Go(tr("Add loan","Adaugă împrumut")){open(loan="new")}
                         all.filter{it.kind in listOf("Lent","Borrowed")}.forEach { l->
                             val rest=all.remaining(l)
                             Tile(l.title,tr.label(l.kind)+" · "+if(rest==0L)tr("Settled","Achitat") else tr("Due ","Scadent la ")+if(l.due.isEmpty())"—" else tr.date(l.due),cash(rest),"Loan"){open(l)}
-                            if(rest>0) TextButton({open(loan=l.id)}){Text(tr("Record repayment","Adaugă rambursare"))}
+                            if(rest>0) TextButton({open(loan=l.id)}){Text(if(l.kind=="Lent")tr("They paid me back","Mi-a dat bani înapoi") else tr("I paid them back","Am dat bani înapoi"))}
                             all.filter{it.parent==l.id}.forEach{r->Tile(tr.label(r.kind),tr.date(r.day),cash(r.cents),"Loan"){open(r)}}
                         }
                     }
@@ -243,7 +262,7 @@ class MainActivity: FragmentActivity(){
                         Tile(tr("Starting balance","Sold inițial"),tr.date(opening.day),cash(opening.cents),"Salary"){open(opening)}
                         Tile(tr("Loans","Împrumuturi"),tr("Manage repayments","Gestionează rambursările"),"","Loan"){page="Loans"}
                         CloudSettings(cloud)
-                        Text("Buzunar 0.4.1")
+                        Text("Buzunar 0.4.2")
                     }
                 }
             }

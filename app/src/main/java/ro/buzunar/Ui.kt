@@ -136,30 +136,30 @@ data class Metric(val label:String,val value:String,val accent:Color)
         else->page
     }
     val icons=listOf(Icons.Default.Home,Icons.Default.ReceiptLong,Icons.Default.Add,Icons.Default.BarChart,Icons.Default.Settings)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom=6.dp)){
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=6.dp)){
         val available=maxWidth.value/LocalDensity.current.fontScale
         val compact=available<292
         val font=if(available<345)11 else 12
         val shape=RoundedCornerShape(26.dp)
-        Row(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF1E2125))
-            .border(1.dp,Color(0xFF383E44),shape).selectableGroup().padding(horizontal=4.dp,vertical=7.dp),
+        Row(Modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Color(0x20FFFFFF),Color(0x0CFFFFFF))))
+            .border(1.dp,Color(0x33FFFFFF),shape).selectableGroup().padding(horizontal=4.dp,vertical=7.dp),
             verticalAlignment=Alignment.CenterVertically){
             listOf("Home","History","+","Stats","Settings").forEachIndexed{i,dest->
                 if(dest=="+"){
-                    Box(Modifier.size(50.dp).clip(RoundedCornerShape(17.dp)).background(green)
+                    Box(Modifier.size(50.dp).clip(RoundedCornerShape(25.dp)).background(Brush.linearGradient(listOf(Color(0xFFBCFFD4),green,Color(0xFF56DBAA))))
                         .clickable(role=Role.Button){go(dest)},contentAlignment=Alignment.Center){
                         Icon(Icons.Default.Add,tr("Add","Adaugă"),Modifier.size(31.dp),tint=black)
                     }
                 }else{
                     val active=current==dest
-                    val bg by animateColorAsState(if(active)green else Color.Transparent,label="active tab")
+                    val bg by animateColorAsState(if(active)green.copy(alpha=.19f) else Color.Transparent,label="active tab")
                     val fg by animateColorAsState(if(active)green else Color(0xFFD4D9DF),label="tab label")
                     Column(Modifier.weight(1f).clip(round).selectable(active,role=Role.Tab,onClick={go(dest)})
                         .heightIn(min=48.dp).padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,
                         verticalArrangement=Arrangement.Center){
                         Box(Modifier.widthIn(max=50.dp).fillMaxWidth(.90f).height(32.dp)
                             .background(bg,RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
-                            Icon(icons[i],if(compact)tr.label(dest) else null,Modifier.size(23.dp),tint=if(active)black else fg)
+                            Icon(icons[i],if(compact)tr.label(dest) else null,Modifier.size(23.dp),tint=fg)
                         }
                         if(!compact)Text(tr.label(dest),fontSize=font.sp,lineHeight=16.sp,color=fg,
                             fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)

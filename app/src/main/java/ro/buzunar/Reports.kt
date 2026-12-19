@@ -54,7 +54,13 @@ import androidx.compose.ui.text.style.TextOverflow
     var selected by rememberSaveable(m.toString()){mutableStateOf(0)}
     Field(tr("Search transactions","Caută tranzacții"),query){query=it}
     Choices(listOf("List","Calendar"),mode){mode=it}
-    val list=rows.filter{(it.title+" "+it.category+" "+it.note+" "+tr.label(it.kind)+" "+tr.label(it.category)).contains(query,true)}
+    val index=remember(rows,tr){rows.map{
+        (it.title+" "+it.category+" "+it.note+" "+tr.label(it.kind)+" "+tr.label(it.category)).searchKey()
+    }}
+    val list=remember(rows,index,query){
+        val term=query.searchKey()
+        rows.filterIndexed{i,_->index[i].contains(term)}
+    }
     if(mode=="Calendar"){
         Row{(if(tr.ro)listOf("Lu","Ma","Mi","Jo","Vi","Sâ","Du") else listOf("Mo","Tu","We","Th","Fr","Sa","Su")).forEach{Box(Modifier.weight(1f),contentAlignment=Alignment.Center){T(it,14)}}}
         val offset=m.atDay(1).dayOfWeek.value-1
@@ -75,7 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
     Transactions(shown,money,edit)
 }
 
-@Composable fun Stats(m:YearMonth,all:List<Entry>,money:(Long)->String,balance:(Long)->String,edit:(Entry)->Unit){
+@Composable fun Stats(m:YearMonth,all:List<Entry>,money:(Long)->String){
     val tr=LocalDisplay.current
     val rows=remember(m,all){all.month(m)}
     val inc=rows.total("Income")
@@ -87,7 +93,6 @@ import androidx.compose.ui.text.style.TextOverflow
     val groups=remember(rows){rows.filter{it.kind=="Expense"}.groupBy{it.category}
         .mapValues{it.value.sumOf{row->row.cents}}.toList().sortedByDescending{it.second}}
     var expanded by rememberSaveable(m.toString()){mutableStateOf(false)}
-    var selected by rememberSaveable(m.toString()){mutableStateOf("")}
     val visible=!money(0L).startsWith("•")
     Hero{
         T(tr("Monthly expenses","Cheltuieli lunare"),17,black)
@@ -101,52 +106,47 @@ import androidx.compose.ui.text.style.TextOverflow
     }
     MetricCards(
         Metric(tr("Income","Venituri"),money(inc),green),
-        Metric(if(inc>=out)tr("Net savings","Economii") else tr("Deficit","Deficit"),money(inc-out),if(inc>=out)green else red)
+        Metric(if(!visible)tr("Net savings","Economii nete") else if(inc>=out)tr("Net savings","Economii") else tr("Deficit","Deficit"),money(inc-out),if(!visible)Color.White else if(inc>=out)green else red)
     )
     if(groups.isNotEmpty()){
         T(tr("Where your money went","Pe ce ai cheltuit"),19)
         groups.take(if(expanded)groups.size else 3).forEach{(cat,v)->
-            Column(Modifier.fillMaxWidth().clip(round).background(gray).clickable{selected=if(selected==cat)"" else cat}.padding(14.dp),
+            Column(Modifier.fillMaxWidth().clip(round).background(gray).padding(14.dp),
                 verticalArrangement=Arrangement.spacedBy(9.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Icon(iconFor(cat),null,tint=tint(cat))
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)){T(tr.label(cat),16)}
                     if(visible)T(String.format(tr.locale,"%.0f%%",100.0*v/out),14,tint(cat))
-                    Icon(if(selected==cat) Icons.Default.ExpandLess else Icons.Default.ExpandMore,tr("Transactions","Tranzacții"))
                 }
                 Money(money(v),20,Color.White)
                 if(visible)LinearProgressIndicator(progress={v.toFloat()/out},modifier=Modifier.fillMaxWidth().height(6.dp).clip(round),color=tint(cat))
             }
-            if(selected==cat)key(cat){Transactions(rows.filter{it.kind=="Expense" && it.category==cat},money,edit)}
         }
     }else Text(tr("No spending recorded this month.","Nicio cheltuială înregistrată luna aceasta."))
     Go(if(expanded)tr("Show less","Restrânge") else tr("Full breakdown","Vezi toate detaliile")){
         expanded=!expanded
-        selected=""
     }
     if(expanded){
         val avg=out.toBigDecimal().divide(days.toBigDecimal(),0,java.math.RoundingMode.HALF_UP).longValueExact()
         Column(Modifier.fillMaxWidth().background(gray,round).padding(16.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)){
             T(tr("Monthly report","Raport lunar"),20)
-            ReportLine(tr("Opening balance","Sold inițial"),balance(all.balance(previous)+rows.total("Opening")))
+            ReportLine(tr("Opening balance","Sold inițial"),money(all.balance(previous)+rows.total("Opening")))
             ReportLine(tr("Income","Venituri"),money(inc),green)
             ReportLine(tr("Expenses","Cheltuieli"),money(out),red)
-            ReportLine(tr("Net loan flow","Flux net din împrumuturi"),balance(rows.loanFlow()))
+            ReportLine(tr("Net loan flow","Flux net din împrumuturi"),money(rows.loanFlow()))
             HorizontalDivider(color=Color(0xFF50535C))
-            ReportLine(tr("Closing balance","Sold final"),balance(all.balance(m)),green,true)
+            ReportLine(tr("Closing balance","Sold final"),money(all.balance(m)),green,true)
         }
         Column(Modifier.fillMaxWidth().background(gray,round).padding(16.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)){
             T(tr("Spending insights","Indicatori lunari"),18)
             ReportLine(tr("Daily average","Media zilnică"),money(avg))
             ReportLine(tr("Largest expense","Cheltuiala maximă"),money(rows.filter{it.kind=="Expense"}.maxOfOrNull{it.cents}?:0L))
-            if(inc>0)ReportLine(tr("Savings rate","Rata de economisire"),
+            if(visible && inc>0)ReportLine(tr("Savings rate","Rata de economisire"),
                 String.format(tr.locale,"%.1f%%",100.0*(inc-out)/inc),if(inc>=out)green else red)
         }
-        T(tr("Transactions","Tranzacții"))
-        Transactions(rows.filter{it.kind!="Opening"},money,edit)
     }
 }
 
