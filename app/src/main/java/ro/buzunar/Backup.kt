@@ -120,21 +120,23 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
     val importFile=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){file->
         if(file!=null)uri=file
     }
-    T(tr("Backup & restore","Copie și restaurare"))
-    Text(tr("Choose your phone or Drive. Keep the password separately. It cannot be recovered.",
-        "Alege telefonul sau Drive. Păstrează parola separat. Nu poate fi recuperată."))
+    T(tr("Backup & restore","Copie și restaurare"),22)
+    Text(tr("Save your copy on the phone or in Drive. Keep the password safe. It cannot be recovered.",
+        "Salvează copia pe telefon sau în Drive. Păstrează parola separat. Nu o vei putea recupera."),color=androidx.compose.ui.graphics.Color.White)
     if(!busy){
         if(uri==null){
             if(hasData){
+            T(tr("Daily backup","Copie zilnică"),17,green)
             if(active){
                 Text(if(settings(ctx).getBoolean("copyFailed",false))tr("Daily copy failed. Check storage access.","Copia zilnică a eșuat. Verifică accesul la fișier.")
                     else tr("Last daily copy · ","Ultima copie zilnică · ")+settings(ctx).getString("autoDay",""))
                 TextButton({execute{disableCopies(ctx);active=false}}){Text(tr("Stop daily copies","Oprește copiile zilnice"))}
             }else{
                 Text(tr("Daily copies update one separate file when Android allows background work. Choose a provider that permits ongoing access.",
-                    "Copia zilnică actualizează un fișier separat când Android permite rularea în fundal. Alege o locație care permite acces permanent."))
+                    "Buzunar actualizează un fișier separat în fundal. Alege o locație care permite acces permanent."))
                 TextButton({automatic=true;writing=true;export.launch("Buzunar-auto.buzunar")}){Text(tr("Set up daily copy","Configurează copia zilnică"))}
             }
+            T(tr("Manual backup","Copie manuală"),17,green)
             Go(tr("Export backup","Exportă copia")){
                 automatic=false;writing=true
                 export.launch("Buzunar-"+LocalDate.now()+".buzunar")

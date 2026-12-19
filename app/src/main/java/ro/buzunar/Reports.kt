@@ -75,7 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
     Transactions(shown,money,edit)
 }
 
-@Composable fun Stats(m:YearMonth,all:List<Entry>,money:(Long)->String,edit:(Entry)->Unit){
+@Composable fun Stats(m:YearMonth,all:List<Entry>,money:(Long)->String,balance:(Long)->String,edit:(Entry)->Unit){
     val tr=LocalDisplay.current
     val rows=remember(m,all){all.month(m)}
     val inc=rows.total("Income")
@@ -99,12 +99,10 @@ import androidx.compose.ui.text.style.TextOverflow
             T(change+" "+label,14,black)
         }
     }
-    MetricPair { i->
-        Column(Modifier.fillMaxWidth().background(gray,round).padding(14.dp)){
-            T(if(i==0)tr("Income","Venituri") else tr("Net savings","Venituri − cheltuieli"),14)
-            Money(money(if(i==0)inc else inc-out),21,if(i==1&&inc<out)red else green)
-        }
-    }
+    MetricCards(
+        Metric(tr("Income","Venituri"),money(inc),green),
+        Metric(if(inc>=out)tr("Net savings","Economii") else tr("Deficit","Deficit"),money(inc-out),if(inc>=out)green else red)
+    )
     if(groups.isNotEmpty()){
         T(tr("Where your money went","Pe ce ai cheltuit"),19)
         groups.take(if(expanded)groups.size else 3).forEach{(cat,v)->
@@ -128,17 +126,44 @@ import androidx.compose.ui.text.style.TextOverflow
         selected=""
     }
     if(expanded){
-        T(tr("Monthly report","Raport lunar"))
         val avg=out.toBigDecimal().divide(days.toBigDecimal(),0,java.math.RoundingMode.HALF_UP).longValueExact()
-        listOf(tr("Daily spending","Media zilnică") to avg,
-            tr("Largest expense","Cea mai mare cheltuială") to (rows.filter{it.kind=="Expense"}.maxOfOrNull{it.cents}?:0L),
-            tr("Opening balance","Sold inițial") to (all.balance(previous)+rows.total("Opening")),
-            tr("Loan cash flow","Efectul împrumuturilor") to rows.loanFlow(),
-            tr("Closing balance","Sold final") to all.balance(m)).forEach{(s,v)->
-            T(s+"   "+money(v),16)
+        Column(Modifier.fillMaxWidth().background(gray,round).padding(16.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)){
+            T(tr("Monthly report","Raport lunar"),20)
+            ReportLine(tr("Opening balance","Sold inițial"),balance(all.balance(previous)+rows.total("Opening")))
+            ReportLine(tr("Income","Venituri"),money(inc),green)
+            ReportLine(tr("Expenses","Cheltuieli"),money(out),red)
+            ReportLine(tr("Net loan flow","Flux net din împrumuturi"),balance(rows.loanFlow()))
+            HorizontalDivider(color=Color(0xFF50535C))
+            ReportLine(tr("Closing balance","Sold final"),balance(all.balance(m)),green,true)
         }
-        if(visible&&inc>0)T(tr("Savings rate","Rata de economisire")+" · "+String.format(tr.locale,"%.1f%%",100.0*(inc-out)/inc),16)
+        Column(Modifier.fillMaxWidth().background(gray,round).padding(16.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)){
+            T(tr("Spending insights","Indicatori lunari"),18)
+            ReportLine(tr("Daily average","Media zilnică"),money(avg))
+            ReportLine(tr("Largest expense","Cheltuiala maximă"),money(rows.filter{it.kind=="Expense"}.maxOfOrNull{it.cents}?:0L))
+            if(inc>0)ReportLine(tr("Savings rate","Rata de economisire"),
+                String.format(tr.locale,"%.1f%%",100.0*(inc-out)/inc),if(inc>=out)green else red)
+        }
         T(tr("Transactions","Tranzacții"))
         Transactions(rows.filter{it.kind!="Opening"},money,edit)
+    }
+}
+
+@Composable private fun ReportLine(label:String,value:String,tone:Color=Color.White,highlight:Boolean=false){
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val size=if(highlight)19 else 16
+        val available=maxWidth.value/LocalDensity.current.fontScale
+        if(available<280 || value.length*size*.61f>available*.54f){
+            Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text(label,color=Color(0xFFE1E5EB),fontSize=15.sp)
+                T(value,size,tone)
+            }
+        }else{
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text(label,Modifier.weight(1f).padding(end=10.dp),fontSize=15.sp,lineHeight=20.sp,color=Color(0xFFE1E5EB))
+                T(value,size,tone)
+            }
+        }
     }
 }
