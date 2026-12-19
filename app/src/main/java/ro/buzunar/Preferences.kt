@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 
 private val romanianLabels=mapOf(
+    "Daily" to "Zilnic","Weekly" to "Săptămânal","Monthly" to "Lunar","Yearly" to "Anual",
     "Expense" to "Cheltuială", "Income" to "Venit", "Opening" to "Sold inițial",
     "Loan" to "Împrumut", "Lent" to "Am dat", "Borrowed" to "Am primit",
     "Received" to "Recuperat", "Paid" to "Restituit", "Other" to "Altele",

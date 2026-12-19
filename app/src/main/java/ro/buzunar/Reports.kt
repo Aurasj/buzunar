@@ -111,7 +111,7 @@ import androidx.compose.ui.text.style.TextOverflow
             Column(Modifier.fillMaxWidth().clip(round).background(gray).clickable{selected=if(selected==cat)"" else cat}.padding(14.dp),
                 verticalArrangement=Arrangement.spacedBy(9.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Icon(cats[cat]?:Icons.Default.Label,null,tint=tint(cat))
+                    Icon(iconFor(cat),null,tint=tint(cat))
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)){T(tr.label(cat),16)}
                     if(visible)T(String.format(tr.locale,"%.0f%%",100.0*v/out),14,tint(cat))

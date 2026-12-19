@@ -40,7 +40,7 @@ val black=Color(0xFF120F13)
 val gray=Color(0xFF282429)
 val round=RoundedCornerShape(19.dp)
 val cats=mapOf("Groceries" to Icons.Default.ShoppingCart,"Fuel" to Icons.Default.LocalGasStation,"Transport" to Icons.Default.DirectionsBus,"Dining" to Icons.Default.Restaurant,"Bills" to Icons.Default.Receipt,"Health" to Icons.Default.Favorite,"Salary" to Icons.Default.Wallet,"Loan" to Icons.Default.Handshake,"Other" to Icons.Default.Label)
-fun tint(s:String)=listOf(Color(0xFFFFD873),red,Color(0xFF89CCFF),Color(0xFFDCACFF),green,red,green,green,green)[cats.keys.indexOf(s).coerceAtLeast(0)]
+@Composable fun tint(s:String)=LocalCategories.current[s]?.let{palette[it.color]}?:listOf(Color(0xFFFFD873),red,Color(0xFF89CCFF),Color(0xFFDCACFF),green,red,green,green,green)[cats.keys.indexOf(s).coerceAtLeast(0)]
 @Composable fun T(s:String,n:Int=20,c:Color=Color.White){
     Text(s,color=c,fontSize=n.sp,lineHeight=(n+4).sp,fontWeight=FontWeight.Bold)
 }
@@ -66,7 +66,7 @@ fun tint(s:String)=listOf(Color(0xFFFFD873),red,Color(0xFF89CCFF),Color(0xFFDCAC
         val vertical=maxWidth.value/LocalDensity.current.fontScale<330 || value.length>16
         val tone=if(value.startsWith("-"))red else if(value.startsWith("+"))green else Color.White
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            Icon(cats[cat]?:Icons.Default.Label,null,Modifier.size(42.dp).background(tint(cat),RoundedCornerShape(13.dp)).padding(9.dp),tint=black)
+            Icon(iconFor(cat),null,Modifier.size(42.dp).background(tint(cat),RoundedCornerShape(13.dp)).padding(9.dp),tint=black)
             Column(Modifier.weight(1f)){
                 Text(s,fontWeight=FontWeight.Bold,fontSize=17.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(sub.isNotBlank()) Text(sub,color=Color.LightGray,fontSize=13.sp)

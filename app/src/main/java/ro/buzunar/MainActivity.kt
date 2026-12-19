@@ -30,6 +30,11 @@ import java.util.*
 import kotlinx.coroutines.launch
 
 class MainActivity: FragmentActivity(){
+    var quickAdd by mutableStateOf(false)
+    override fun onNewIntent(intent:android.content.Intent){
+        super.onNewIntent(intent)
+        quickAdd=intent.action=="ro.buzunar.ADD"
+    }
     private val lock: AppLock by viewModels()
     private lateinit var prompt: BiometricPrompt
 
@@ -47,13 +52,15 @@ class MainActivity: FragmentActivity(){
 
     companion object {
         @Volatile private var database:Ledger? = null
-        private fun journal(ctx:android.content.Context):Journal = synchronized(this) {
-            val db=database ?: Room.databaseBuilder(ctx.applicationContext,Ledger::class.java,"buzunar.db").addMigrations(migration12).build().also{database=it}
+        fun journal(ctx:android.content.Context):Journal = synchronized(this) {
+            val db=database ?: Room.databaseBuilder(ctx.applicationContext,Ledger::class.java,"buzunar.db").addMigrations(migration12,migration23).build().also{database=it}
             db.journal()
         }
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        quickAdd=savedInstanceState==null&&intent.action=="ro.buzunar.ADD"
+        schedulePocket(this)
         enableEdgeToEdge()
         prompt=lock.attach(this)
         val dao=journal(this)
@@ -103,7 +110,11 @@ class MainActivity: FragmentActivity(){
     val tr=LocalDisplay.current
     val entries by remember { dao.watch() }.collectAsState(initial=null)
     val all=entries?:return
-    val scope=(LocalContext.current as MainActivity).lifecycleScope
+    val activity=LocalContext.current as MainActivity
+    val scope=activity.lifecycleScope
+    val custom by remember{dao.observeCategories()}.collectAsState(initial=emptyList())
+    LaunchedEffect(all,tr,lock.enabled){refreshWidgets(activity)}
+    CompositionLocalProvider(LocalCategories provides custom.associateBy{it.name}){
     var hide by rememberSaveable {mutableStateOf(false)}
     var page by rememberSaveable {mutableStateOf("Home")}
     var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
@@ -114,28 +125,52 @@ class MainActivity: FragmentActivity(){
     var parent by rememberSaveable {mutableStateOf("")}
     var back by rememberSaveable {mutableStateOf("Home")}
     val opening=all.find{it.kind=="Opening"}
-    LaunchedEffect(opening!=null){if(opening!=null)onReady()}
+    LaunchedEffect(opening!=null){
+        if(opening!=null){
+            if(dao.postDue(LocalDate.now())>0)notifyPocket(activity,"posted",tr("Recurring entries recorded","Tranzacții recurente înregistrate"))
+            onReady()
+        }
+    }
     fun open(row:Entry?=null,loan:String=""){
         back=page;edit=row?.id?:"";parent=loan;page="Form"
+    }
+    LaunchedEffect(activity.quickAdd){
+        if(activity.quickAdd){
+            activity.quickAdd=false
+            if(opening!=null&&page!="Form")open()
+        }
     }
     fun cash(n:Long):String {
         if(hide)return "••••"
         return tr.amount(n)
     }
-    BackHandler(opening!=null && page!="Home"){page=if(page=="Form")back else "Home"}
+    val subPage=page in listOf("Backup","Categories","Plans","Alerts")
+    fun leave(){page=when{page=="Form"->back;subPage&&opening!=null->"Settings";else->"Home"}}
+    BackHandler(page!="Home"){leave()}
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
     Column(Modifier.safeDrawingPadding().imePadding().widthIn(max=660.dp).fillMaxSize().padding(horizontal=14.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
+            if(subPage) IconButton({leave()}){Icon(Icons.Default.ArrowBack,tr("Back","Înapoi"))}
             if(page=="Form") IconButton({page=back}){Icon(Icons.Default.Close,tr("Cancel","Anulează"))}
             Icon(painterResource(R.drawable.pocket),null,Modifier.size(36.dp),tint=Color.Unspecified)
             Spacer(Modifier.width(8.dp));T("Buzunar",25)
             Spacer(Modifier.weight(1f))
+            if(opening==null&&page=="Home") TextButton({page="Backup"}){Text(tr("Restore","Restaurare"))}
             if(opening!=null&&page!="Form") IconButton({hide=!hide}){Icon(if(hide)Icons.Default.VisibilityOff else Icons.Default.Visibility,tr("Toggle amounts","Arată sau ascunde sumele"))}
         }
-        key(page,opening==null){
+        key(page,opening==null&&page!="Backup"){
         val refresh=page=="Home" && cloud.linked && opening!=null
         val content:@Composable ()->Unit={
-            if(opening==null||page=="Form"){
+            if(subPage){
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    when(page){
+                        "Backup"->Backup(dao,cloud,opening!=null,applyDisplay)
+                        "Categories"->Categories(dao)
+                        "Plans"->Plans(dao,::cash)
+                        "Alerts"->BackgroundSettings(lock)
+                    }
+                }
+            }else if(opening==null||page=="Form"){
                 Editor(all.find{it.id==edit},all,parent,opening==null,{row->
                     scope.launch {
                         dao.put(row)
@@ -194,12 +229,16 @@ class MainActivity: FragmentActivity(){
                     }
                     "Settings"->{
                         T(tr("Settings","Setări"))
+                        Tile(tr("Backup & restore","Copie și restaurare"),tr("Encrypted file","Fișier criptat"),"","Bills"){page="Backup"}
+                        Tile(tr("Recurring","Recurente"),tr("Automatic entries","Înregistrări automate"),"","Salary"){page="Plans"}
+                        Tile(tr("Categories","Categorii"),tr("Icons and colors","Pictograme și culori"),"","Groceries"){page="Categories"}
+                        Tile(tr("Notifications & widgets","Notificări și widgeturi"),tr("Alerts and privacy","Alerte și confidențialitate"),"","Health"){page="Alerts"}
                         Preferences(tr,false,applyDisplay)
                         LockSettings(lock,authenticate)
                         Tile(tr("Starting balance","Sold inițial"),tr.date(opening.day),cash(opening.cents),"Salary"){open(opening)}
                         Tile(tr("Loans","Împrumuturi"),tr("Manage repayments","Gestionează rambursările"),"","Loan"){page="Loans"}
                         CloudSettings(cloud)
-                        Text("Buzunar 0.3.1")
+                        Text("Buzunar 0.4.0")
                     }
                 }
             }
@@ -209,5 +248,6 @@ class MainActivity: FragmentActivity(){
         }
         if(opening!=null&&page!="Form")Nav(page){if(it=="+")open() else page=it}
     }
+}
 }
 }

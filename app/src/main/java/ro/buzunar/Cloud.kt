@@ -47,6 +47,7 @@ class Cloud {
         scope.launch{
             try{
                 cloud.status=withContext(Dispatchers.IO){syncSheet(token,prefs,dao,!cloud.linked)}
+                if(prefs.getInt("lastImported",0)>0)notifyPocket(ctx,"dot",tr("New Dot entries imported","Tranzacții noi importate din Dot"))
             }catch(e:Exception){fail(e)}
             finally{cloud.busy=false;cloud.linked=prefs.getBoolean("sync",false)}
         }

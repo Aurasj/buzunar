@@ -10,7 +10,7 @@ import javax.net.ssl.HttpsURLConnection
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-private val syncLock=Mutex()
+internal val syncLock=Mutex()
 class SyncFailure(val explanation:String):Exception()
 private fun call(token:String,path:String="",post:JSONObject?=null):JSONObject {
     val c=URL("https://sheets.googleapis.com/v4/spreadsheets"+path).openConnection() as HttpsURLConnection
@@ -70,6 +70,7 @@ suspend fun syncSheet(token:String,prefs:SharedPreferences,dao:Journal,create:Bo
     }
     if(line(0)!=inboxHeader)throw SyncFailure("Check Inbox column names.")
     val batch=dao.ingest((1 until values.length()).map{line(it)})
+    prefs.edit().putInt("lastImported",batch.entries.size).apply()
     val rows=dao.snapshot()
     val seen=dao.receipts()
     val details=listOf(ledgerHeader)+rows.map{e->listOf(e.id,e.day,e.kind,amount(e.cents),e.category,e.title,e.note,e.parent,e.due,amount(e.delta))}

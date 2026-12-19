@@ -1,6 +1,8 @@
 package ro.buzunar
 
 import android.app.Application
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.app.KeyguardManager
 import android.os.Build
 import android.view.WindowManager
@@ -55,6 +57,7 @@ class AppLock(app: Application) : AndroidViewModel(app) {
                         enabled = request == Request.ENABLE
                         prefs.edit().putBoolean("appLock", enabled).apply()
                         secureWindow(activity)
+                        activity.lifecycleScope.launch { refreshWidgets(activity) }
                     }
                     // Older Android versions may deliver credential success before onResume.
                     locked = false

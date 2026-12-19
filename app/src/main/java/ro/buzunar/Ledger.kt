@@ -67,6 +67,37 @@ val migration12=object:androidx.room.migration.Migration(1,2){
     }
 }
 
+@Entity
+data class Plan(@PrimaryKey val id:String, val title:String, val category:String, val kind:String,
+    val cents:Long, val start:String, val frequency:String, val step:Int=0, val paused:Boolean=false) {
+    fun date(index:Int=step):LocalDate {
+        val anchor=LocalDate.parse(start)
+        val n=index.toLong()
+        return when(frequency){
+            "Daily"->anchor.plusDays(n)
+            "Weekly"->anchor.plusWeeks(n)
+            "Monthly"->anchor.plusMonths(n)
+            "Yearly"->anchor.plusYears(n)
+            else->error("Invalid frequency")
+        }
+    }
+    fun after(today:LocalDate):Plan{
+        var i=step
+        while(date(i)<today)i++
+        return copy(step=i,paused=false)
+    }
+}
+@Entity
+data class Category(@PrimaryKey val name:String,val kind:String,val icon:String,val color:Int)
+
+val migration23=object:androidx.room.migration.Migration(2,3){
+    override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){
+        db.execSQL("CREATE TABLE Plan (id TEXT NOT NULL PRIMARY KEY,title TEXT NOT NULL,category TEXT NOT NULL,kind TEXT NOT NULL,cents INTEGER NOT NULL,start TEXT NOT NULL,frequency TEXT NOT NULL,step INTEGER NOT NULL,paused INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE Category (name TEXT NOT NULL PRIMARY KEY,kind TEXT NOT NULL,icon TEXT NOT NULL,color INTEGER NOT NULL)")
+    }
+}
+
+data class Archive(val rows:List<Entry>,val seen:List<String>,val plans:List<Plan>,val categories:List<Category>)
 @Dao
 interface Journal {
     @Query("SELECT * FROM Entry ORDER BY day DESC, created DESC")
@@ -77,6 +108,42 @@ interface Journal {
     @Query("SELECT * FROM Entry ORDER BY day, created") suspend fun snapshot():List<Entry>
     @Query("SELECT id FROM Receipt") suspend fun receipts():List<String>
     @Insert suspend fun mark(receipt:Receipt)
+    @Query("SELECT * FROM Plan ORDER BY title") fun observePlans():Flow<List<Plan>>
+    @Query("SELECT * FROM Category ORDER BY name") fun observeCategories():Flow<List<Category>>
+    @Query("SELECT * FROM Category") suspend fun categories():List<Category>
+    @Query("SELECT * FROM Plan") suspend fun plans():List<Plan>
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePlan(plan:Plan)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveCategory(category:Category)
+    @Delete suspend fun removeCategory(category:Category)
+    @Delete suspend fun removePlan(plan:Plan)
+    @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun addOnce(row:Entry):Long
+    @Query("DELETE FROM Entry") suspend fun clearRows()
+    @Query("DELETE FROM Plan") suspend fun clearPlans()
+    @Query("DELETE FROM Category") suspend fun clearCategories()
+    @Query("DELETE FROM Receipt") suspend fun clearSeen()
+    @Transaction suspend fun archive()=Archive(snapshot(),receipts(),plans(),categories())
+    @Transaction suspend fun restore(data:Archive){
+        clearRows();clearSeen();clearPlans();clearCategories()
+        for(row in data.rows)put(row)
+        for(id in data.seen)mark(Receipt(id))
+        for(plan in data.plans)savePlan(plan)
+        for(category in data.categories)saveCategory(category)
+    }
+    @Transaction suspend fun postDue(today:LocalDate):Int{
+        var count=0
+        for(plan in plans()){
+            if(plan.paused)continue
+            var i=plan.step
+            while(plan.date(i)<=today){
+                val day=plan.date(i).toString()
+                val row=Entry("plan-"+plan.id+"-"+day,day,plan.kind,plan.cents,plan.title,plan.category)
+                if(addOnce(row)!=-1L)count++
+                i++
+            }
+            if(i!=plan.step)savePlan(plan.copy(step=i))
+        }
+        return count
+    }
     @Transaction suspend fun ingest(rows:List<List<String>>):Batch {
         val batch=parseInbox(rows,receipts().toSet(),snapshot(),LocalDate.now())
         for(row in batch.entries){
@@ -86,7 +153,7 @@ interface Journal {
         return batch
     }
 }
-@Database(entities=[Entry::class, Receipt::class],version=2,exportSchema=false)
+@Database(entities=[Entry::class, Receipt::class, Plan::class, Category::class],version=3,exportSchema=false)
 abstract class Ledger:RoomDatabase() {
     abstract fun journal():Journal
 }

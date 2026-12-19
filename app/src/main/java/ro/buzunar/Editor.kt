@@ -107,8 +107,9 @@ import androidx.compose.ui.text.style.TextOverflow
             }
             if(lending)Field(tr("Person","Persoană"),title){title=it}
             if(!start && !lending && loan==null){
-                val options=remember(all,kind){
-                    (all.filter{it.kind==kind}.map{it.category}+if(kind=="Income")listOf("Salary","Other") else cats.keys.filter{it!="Salary"&&it!="Loan"}).distinct()
+                val custom=LocalCategories.current.values.filter{it.kind==kind}.map{it.name}
+                val options=remember(all,kind,custom){
+                    (custom+all.filter{it.kind==kind}.map{it.category}+if(kind=="Income")listOf("Salary","Other") else cats.keys.filter{it!="Salary"&&it!="Loan"}).distinct()
                 }
                 var more by rememberSaveable(kind){mutableStateOf(false)}
                 val optionsShown=remember(options){(listOf(cat)+options).distinct()}
@@ -117,7 +118,7 @@ import androidx.compose.ui.text.style.TextOverflow
                         val selected=cat==name
                         Row(Modifier.clip(round).background(if(selected)tint(name) else gray).clickable{cat=name}.heightIn(min=48.dp).padding(horizontal=12.dp),
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            Icon(cats[name]?:Icons.Default.Label,null,tint=if(selected)black else tint(name))
+                            Icon(iconFor(name),null,tint=if(selected)black else tint(name))
                             T(tr.label(name),15,if(selected)black else Color.White)
                         }
                     }
