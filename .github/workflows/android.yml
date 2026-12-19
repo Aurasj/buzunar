@@ -26,6 +26,11 @@ jobs:
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          # Hosted runners preinstall multiple native toolchains unused by this Kotlin-only job.
+          for ndk in "$ANDROID_HOME"/ndk/*; do
+            if [ -d "$ndk" ]; then sdkmanager --uninstall "ndk;$(basename "$ndk")" >/dev/null; fi
+          done
+          df -h "$HOME"
           sdkmanager "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
