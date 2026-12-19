@@ -35,11 +35,14 @@ class SmokeTest {
         ui.onNodeWithText("996.75 RON").assertDoesNotExist()
         ui.onNodeWithContentDescription("Show balances").assertExists()
         ui.onNodeWithText("History").performClick()
+        ui.onNodeWithContentDescription("Collapse day").performClick()
+        ui.onNodeWithContentDescription("Expand day").performClick()
         tap("Calendar")
         waitFor("Total  -3.25 RON")
         ui.onNodeWithText("Stats").performClick()
         tap("Full breakdown")
         waitFor("Closing balance")
-        ui.onNodeWithText("996.75 RON").assertDoesNotExist()
+        waitFor("996.75 RON")
+        ui.onAllNodesWithText("••••").assertCountEquals(5)
     }
 }

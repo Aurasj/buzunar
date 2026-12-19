@@ -78,7 +78,31 @@ import androidx.compose.ui.text.style.TextOverflow
     }
     val shown=list.filter{mode=="List"||selected !in 1..m.lengthOfMonth()||it.day==m.atDay(selected).toString()}
     T("Total  "+money(shown.sumOf{it.delta}),17)
-    Transactions(shown,money,edit)
+    val days=shown.groupBy{it.day}
+    if(days.isEmpty())Text(tr("No matching transactions.","Nicio tranzacție găsită."))
+    days.entries.forEachIndexed { index,(day,entries)->
+        key(day){
+            var open by rememberSaveable(mode,selected,query){
+                mutableStateOf(index==0 || query.isNotBlank())
+            }
+            val date=LocalDate.parse(day)
+            val label=date.format(DateTimeFormatter.ofPattern(if(tr.ro)"EEEE, d MMM" else "EEE, MMM d",tr.locale))
+                .replaceFirstChar{it.titlecase(tr.locale)}
+            HorizontalDivider(color=Color(0xFF383D43))
+            Row(Modifier.fillMaxWidth().clip(round).clickable{open=!open}.padding(horizontal=8.dp,vertical=10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Column(Modifier.weight(1f)){
+                    T(label,16,green)
+                    Text(if(entries.size==1)tr("1 transaction","1 tranzacție")
+                        else entries.size.toString()+tr(" transactions"," tranzacții"),fontSize=13.sp,color=Color.LightGray)
+                }
+                Box(Modifier.widthIn(max=140.dp)){T(money(entries.sumOf{it.delta}),15)}
+                Icon(if(open)Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    if(open)tr("Collapse day","Restrânge ziua") else tr("Expand day","Extinde ziua"),tint=green)
+            }
+            if(open)Transactions(entries,money,edit)
+        }
+    }
 }
 
 @Composable fun Stats(m:YearMonth,all:List<Entry>,money:(Long)->String){
@@ -117,10 +141,10 @@ import androidx.compose.ui.text.style.TextOverflow
                     Icon(iconFor(cat),null,tint=tint(cat))
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)){T(tr.label(cat),16)}
-                    if(visible)T(String.format(tr.locale,"%.0f%%",100.0*v/out),14,tint(cat))
+                    T(String.format(tr.locale,"%.0f%%",100.0*v/out),14,tint(cat))
                 }
-                Money(money(v),20,Color.White)
-                if(visible)LinearProgressIndicator(progress={v.toFloat()/out},modifier=Modifier.fillMaxWidth().height(6.dp).clip(round),color=tint(cat))
+                Money(tr.amount(v),20,Color.White)
+                LinearProgressIndicator(progress={v.toFloat()/out},modifier=Modifier.fillMaxWidth().height(6.dp).clip(round),color=tint(cat))
             }
         }
     }else Text(tr("No spending recorded this month.","Nicio cheltuială înregistrată luna aceasta."))
@@ -132,19 +156,19 @@ import androidx.compose.ui.text.style.TextOverflow
         Column(Modifier.fillMaxWidth().background(gray,round).padding(16.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)){
             T(tr("Monthly report","Raport lunar"),20)
-            ReportLine(tr("Opening balance","Sold inițial"),money(all.balance(previous)+rows.total("Opening")))
+            ReportLine(if(rows.any{it.kind=="Opening"})tr("Starting balance","Sold la începerea evidenței") else tr("Opening balance","Sold la începutul lunii"),tr.amount(all.balance(previous)+rows.total("Opening")))
             ReportLine(tr("Income","Venituri"),money(inc),green)
             ReportLine(tr("Expenses","Cheltuieli"),money(out),red)
-            ReportLine(tr("Net loan flow","Flux net din împrumuturi"),money(rows.loanFlow()))
+            ReportLine(tr("Net loan flow","Flux net din împrumuturi"),tr.amount(rows.loanFlow()))
             HorizontalDivider(color=Color(0xFF50535C))
-            ReportLine(tr("Closing balance","Sold final"),money(all.balance(m)),green,true)
+            ReportLine(tr("Closing balance","Sold final"),tr.amount(all.balance(m)),green,true)
         }
         Column(Modifier.fillMaxWidth().background(gray,round).padding(16.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)){
             T(tr("Spending insights","Indicatori lunari"),18)
-            ReportLine(tr("Daily average","Media zilnică"),money(avg))
-            ReportLine(tr("Largest expense","Cheltuiala maximă"),money(rows.filter{it.kind=="Expense"}.maxOfOrNull{it.cents}?:0L))
-            if(visible && inc>0)ReportLine(tr("Savings rate","Rata de economisire"),
+            ReportLine(tr("Daily average","Media zilnică"),tr.amount(avg))
+            ReportLine(tr("Largest expense","Cheltuiala maximă"),tr.amount(rows.filter{it.kind=="Expense"}.maxOfOrNull{it.cents}?:0L))
+            if(inc>0)ReportLine(tr("Savings rate","Rata de economisire"),
                 String.format(tr.locale,"%.1f%%",100.0*(inc-out)/inc),if(inc>=out)green else red)
         }
     }

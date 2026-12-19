@@ -14,8 +14,8 @@ android {
         applicationId = "ro.buzunar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.4.2"
+        versionCode = 14
+        versionName = "0.4.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

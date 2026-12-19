@@ -91,8 +91,6 @@ import androidx.compose.ui.text.style.TextOverflow
                 }
                 if(lending){
                     Choices(listOf("Lent","Borrowed"),kind){kind=it}
-                    Text(if(kind=="Lent")tr("They will pay you back.", "Persoana îți va da banii înapoi.")
-                        else tr("You will pay them back.", "Tu îi vei da banii înapoi."))
                 }
             }else T(when{
                 start->tr("Starting balance","Sold inițial")

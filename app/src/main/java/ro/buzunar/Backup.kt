@@ -1,6 +1,11 @@
 package ro.buzunar
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
@@ -91,6 +96,16 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
     return cipher.doFinal(data,28,data.size-28)
 }
 
+@Composable private fun BackupCard(title:String,description:String,action:String,stop:Boolean=false,click:()->Unit){
+    Column(Modifier.fillMaxWidth().background(gray,round).padding(16.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp)){
+        T(title,19)
+        Text(description,color=Color(0xFFE0E4EB))
+        if(stop)OutlinedButton(click,Modifier.fillMaxWidth().heightIn(min=48.dp),shape=round){T(action,16,red)}
+        else Go(action,click)
+    }
+}
+
 @Composable fun Backup(dao:Journal,cloud:Cloud,hasData:Boolean,applyDisplay:(Display)->Unit){
     val ctx=LocalContext.current
     val tr=LocalDisplay.current
@@ -121,36 +136,50 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
         if(file!=null)uri=file
     }
     T(tr("Backup & restore","Copie și restaurare"),22)
-    Text(tr("Save your copy on the phone or in Drive. Keep the password safe. It cannot be recovered.",
-        "Salvează copia pe telefon sau în Drive. Păstrează parola separat. Nu o vei putea recupera."),color=androidx.compose.ui.graphics.Color.White)
+    if(status.isNotEmpty())Text(status,Modifier.fillMaxWidth().background(gray,round).padding(14.dp),color=Color.White)
     if(!busy){
         if(uri==null){
             if(hasData){
-            T(tr("Daily backup","Copie zilnică"),17,green)
-            if(active){
-                Text(if(settings(ctx).getBoolean("copyFailed",false))tr("Daily copy failed. Check storage access.","Copia zilnică a eșuat. Verifică accesul la fișier.")
-                    else tr("Last daily copy · ","Ultima copie zilnică · ")+settings(ctx).getString("autoDay",""))
-                TextButton({execute{disableCopies(ctx);active=false}}){Text(tr("Stop daily copies","Oprește copiile zilnice"))}
-            }else{
-                Text(tr("Daily copies update one separate file when Android allows background work. Choose a provider that permits ongoing access.",
-                    "Buzunar actualizează un fișier separat în fundal. Alege o locație care permite acces permanent."))
-                TextButton({automatic=true;writing=true;export.launch("Buzunar-auto.buzunar")}){Text(tr("Set up daily copy","Configurează copia zilnică"))}
+                BackupCard(tr("Manual backup","Copie manuală"),
+                    tr("Save a password-protected file on your phone or in Drive.",
+                        "Salvezi o copie protejată cu parolă pe telefon sau în Drive."),
+                    tr("Save a copy now","Salvează o copie acum")){
+                    status="";automatic=false;writing=true
+                    export.launch("Buzunar-"+LocalDate.now()+".buzunar")
+                }
+                val last=settings(ctx).getString("autoDay","").orEmpty()
+                BackupCard(tr("Daily backup","Copie zilnică"),
+                    when{
+                        !active->tr("Choose a separate file. Buzunar updates it daily when Android allows it.",
+                            "Alegi un fișier separat. Buzunar îl actualizează zilnic în fundal, când permite Android.")
+                        settings(ctx).getBoolean("copyFailed",false)->tr("Update failed. Check file access.",
+                            "Actualizarea a eșuat. Verifică dacă aplicația are acces la fișier.")
+                        last.isBlank()->tr("Daily backup is on.","Copia zilnică este activă.")
+                        else->tr("Last backup · ","Ultima copie · ")+last
+                    },
+                    if(active)tr("Turn off daily backup","Oprește copia zilnică") else tr("Set up daily backup","Activează copia zilnică"),active){
+                    if(active)execute{disableCopies(ctx);active=false}
+                    else {status="";automatic=true;writing=true;export.launch("Buzunar-auto.buzunar")}
+                }
             }
-            T(tr("Manual backup","Copie manuală"),17,green)
-            Go(tr("Export backup","Exportă copia")){
-                automatic=false;writing=true
-                export.launch("Buzunar-"+LocalDate.now()+".buzunar")
+            BackupCard(tr("Restore data","Restaurare date"),
+                tr("Choose a .buzunar file and enter its password. Current data is replaced only after confirmation.",
+                    "Alegi un fișier .buzunar și introduci parola. Datele actuale se înlocuiesc doar după ce confirmi."),
+                tr("Choose a backup file","Alege fișierul de restaurat")){
+                status="";automatic=false;writing=false;importFile.launch(arrayOf("*/*"))
             }
-            }
-            TextButton({automatic=false;writing=false;importFile.launch(arrayOf("*/*"))}){Text(tr("Restore file","Restaurează din fișier"))}
         }else{
             val target=uri!!
-            OutlinedTextField(password,{password=it},label={Text(tr("Password · 10+ characters","Parolă · minimum 10 caractere"))},
+            T(if(!writing)tr("Restore data","Restaurare date") else if(automatic)tr("Daily backup","Copie zilnică") else tr("Manual backup","Copie manuală"),18,green)
+            Text(if(writing)tr("Choose at least 10 characters. Keep the password safe. It cannot be recovered.",
+                "Alege o parolă de minimum 10 caractere. Păstreaz-o separat. Nu poate fi recuperată.")
+                else tr("Enter the password used to save this file.","Introdu parola folosită la salvarea copiei."))
+            OutlinedTextField(password,{password=it},Modifier.fillMaxWidth(),label={Text(tr("Password","Parolă"))},
                 singleLine=true,visualTransformation=PasswordVisualTransformation())
-            if(writing)OutlinedTextField(check,{check=it},label={Text(tr("Repeat password","Repetă parola"))},
+            if(writing)OutlinedTextField(check,{check=it},Modifier.fillMaxWidth(),label={Text(tr("Repeat password","Repetă parola"))},
                 singleLine=true,visualTransformation=PasswordVisualTransformation())
-            if(password.length>=10&&(!writing||password==check)){
-                Go(if(writing)tr("Encrypt and save","Criptează și salvează") else tr("Preview","Verifică fișierul")){
+            if(writing && check.isNotEmpty() && password!=check)Text(tr("Passwords do not match.","Parolele nu coincid."),color=red)
+            Button(enabled=password.length>=10&&(!writing||password==check),modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=round,onClick={
                     val pass=password
                     execute{
                         if(writing){
@@ -181,12 +210,10 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
                             }
                         }
                     }
-                }
-            }
+            }){Text(if(writing)tr("Encrypt and save","Criptează și salvează") else tr("Preview","Verifică fișierul"))}
             TextButton({uri=null;check="";password=""}){Text(tr("Cancel","Anulează"))}
         }
     }else CircularProgressIndicator()
-    if(status.isNotEmpty())Text(status)
     preview?.let{(a,d)->
         AlertDialog(onDismissRequest={preview=null},title={Text(tr("Replace local data?","Înlocuiești datele locale?"))},
             text={Text(tr("Transactions","Tranzacții")+" · "+(a.rows.size-1)+"\n"+

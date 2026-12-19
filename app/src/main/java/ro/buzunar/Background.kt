@@ -40,16 +40,29 @@ suspend fun refreshWidgets(ctx:Context){
     val manager=AppWidgetManager.getInstance(ctx)
     val tr=display(ctx)
     val data by lazy { MainActivity.journal(ctx) }
+    var snapshot:WidgetSummary?=null
     for(wide in listOf(false,true)){
         val cls=if(wide)WideWidget::class.java else PocketWidget::class.java
         val ids=manager.getAppWidgetIds(ComponentName(ctx,cls))
         if(ids.isEmpty())continue
-        val count=data.snapshot().onDay(LocalDate.now()).size
+        val s=snapshot ?: data.snapshot().widgetSummary(LocalDate.now()).also{snapshot=it}
         val view=RemoteViews(ctx.packageName,if(wide)R.layout.widget_wide else R.layout.widget_small)
-        val title=if(count==1)tr("1 entry today","1 tranzacție azi")
-            else tr("$count entries today","$count tranzacții azi")
-        view.setTextViewText(R.id.balance,title)
-        if(wide)view.setTextViewText(R.id.detail,tr("Tap + to add a transaction","Apasă + pentru o tranzacție nouă"))
+        val change=s.change
+        val comparison=if(change==null)tr("No average yet","Fără medie")
+            else {
+                val arrow=when{change>0->"↑";change<0->"↓";else->"="}
+                val pct=kotlin.math.abs(change)
+                val value=if(pct>0 && pct<0.1)"<0.1" else String.format(tr.locale,"%.1f",pct)
+                "$arrow $value%"+if(wide)tr(" vs. daily average"," față de media zilnică") else tr(" vs avg"," vs medie")
+            }
+        view.setTextViewText(R.id.todayLabel,tr("Spent today","Cheltuit azi"))
+        view.setTextViewText(R.id.balance,tr.amount(s.spent))
+        view.setTextViewText(R.id.trend,comparison)
+        view.setTextColor(R.id.trend,if(change!=null && change>0)0xFF85271D.toInt() else 0xFF124734.toInt())
+        val counts=if(wide)tr("Transactions   ·   ${s.todayCount} today   ·   ${s.monthCount} this month",
+            "Tranzacții   ·   ${s.todayCount} azi   ·   ${s.monthCount} luna asta")
+            else tr("Tx: ${s.todayCount} today · ${s.monthCount} mo.","Tr.: ${s.todayCount} azi · ${s.monthCount} lună")
+        view.setTextViewText(R.id.detail,counts)
         view.setOnClickPendingIntent(R.id.pocket,launch(ctx))
         view.setOnClickPendingIntent(R.id.add,launch(ctx,true))
         view.setContentDescription(R.id.add,tr("Add","Adaugă"))
@@ -127,6 +140,6 @@ fun schedulePocket(ctx:Context){
     T(tr("Widgets","Widgeturi"))
     Text(tr("Long press the home screen → Widgets → Buzunar. Choose 2×2 or 4×2.",
         "Ține apăsat pe ecranul principal → Widgeturi → Buzunar. Alege 2×2 sau 4×2."))
-    Text(tr("Widgets show today’s transaction count and a shortcut to add a transaction. Amounts stay private.",
-        "Widgeturile arată câte tranzacții ai azi. Apasă + ca să adaugi una. Sumele rămân ascunse."))
+    Text(tr("Widgets show today’s spending without authentication. The arrow compares it with the average over completed days this month, including days with no spending.",
+        "Cheltuielile de azi se văd pe widget fără autentificare. Săgeata le compară cu media zilelor încheiate din luna aceasta, inclusiv zilele fără cheltuieli."))
 }

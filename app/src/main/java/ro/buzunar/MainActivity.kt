@@ -230,10 +230,7 @@ class MainActivity: FragmentActivity(){
                             Metric(tr("Owed to you","Ai de recuperat"),cash(all.outstanding("Lent",m)),green),
                             Metric(tr("You owe","Ai de restituit"),cash(all.outstanding("Borrowed",m)),red)
                         ){page="Loans"}
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Box(Modifier.weight(1f)){T(tr("Today’s transactions","Tranzacții de azi"),18)}
-                            TextButton({period=YearMonth.from(activity.today).toString();page="History"}){Text(tr("View all","Vezi tot"))}
-                        }
+                        T(tr("Today’s transactions","Tranzacții de azi"),18)
                         if(cloud.status.isNotBlank()) Text(tr.syncText(cloud.status),fontSize=13.sp,color=Color.LightGray)
                         val daily=remember(all,activity.today){all.onDay(activity.today)}
                         if(daily.isEmpty())Text(tr("No transactions today.","Nicio tranzacție azi."))
@@ -262,7 +259,7 @@ class MainActivity: FragmentActivity(){
                         Tile(tr("Starting balance","Sold inițial"),tr.date(opening.day),cash(opening.cents),"Salary"){open(opening)}
                         Tile(tr("Loans","Împrumuturi"),tr("Manage repayments","Gestionează rambursările"),"","Loan"){page="Loans"}
                         CloudSettings(cloud)
-                        Text("Buzunar 0.4.2")
+                        Text("Buzunar 0.4.3")
                     }
                 }
             }

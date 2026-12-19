@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 private val romanianLabels=mapOf(
     "Daily" to "Zilnic","Weekly" to "Săptămânal","Monthly" to "Lunar","Yearly" to "Anual",
     "Expense" to "Cheltuială", "Income" to "Venit", "Opening" to "Sold inițial",
-    "Loan" to "Împrumut", "Lent" to "Am dat cu împrumut", "Borrowed" to "Am luat cu împrumut",
+    "Loan" to "Împrumut", "Lent" to "Am împrumutat", "Borrowed" to "Am luat împrumut",
     "Received" to "Recuperat", "Paid" to "Restituit", "Other" to "Altele",
     "Groceries" to "Cumpărături", "Fuel" to "Combustibil", "Dining" to "Restaurant",
     "Bills" to "Facturi", "Health" to "Sănătate", "Salary" to "Salariu",

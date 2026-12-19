@@ -166,3 +166,15 @@ fun List<Entry>.onDay(date:LocalDate):List<Entry> {
     val day = date.toString()
     return filter { it.day == day && it.kind != "Opening" }
 }
+
+data class WidgetSummary(val spent:Long,val todayCount:Int,val monthCount:Int,val change:Double?)
+fun List<Entry>.widgetSummary(today:LocalDate):WidgetSummary {
+    val end=today.toString()
+    val monthly=month(YearMonth.from(today)).filter{it.kind!="Opening" && it.day<=end}
+    val daily=monthly.onDay(today)
+    val spent=daily.total("Expense")
+    val past=monthly.total("Expense")-spent
+    val change=if(past>0 && today.dayOfMonth>1)
+        100.0*(spent.toDouble()*(today.dayOfMonth-1)-past)/past else null
+    return WidgetSummary(spent,daily.size,monthly.size,change)
+}
