@@ -23,7 +23,7 @@ class Cloud {
     var ask:()->Unit={}
 }
 
-@Composable fun rememberCloud(dao:Journal,ready:Boolean):Cloud{
+@Composable fun rememberCloud(dao:Journal,ready:Boolean,showConsent:Boolean):Cloud{
     val tr=LocalDisplay.current
     val ctx=LocalContext.current as Activity
     val prefs=remember{ctx.getSharedPreferences("settings",0)}
@@ -71,7 +71,7 @@ class Cloud {
     }
     cloud.ask={authorize(true)}
     LaunchedEffect(ready){if(ready && cloud.linked)authorize(false)}
-    if(cloud.consent)AlertDialog(
+    if(showConsent && cloud.consent)AlertDialog(
         onDismissRequest={cloud.consent=false},
         title={Text(tr("Connect Google Sheets?","Conectezi Google Sheets?"))},
         text={Text(tr("Your balance, transactions, loans and notes will be sent to a Buzunar spreadsheet in the selected Google Drive. Apps with Drive access, including Dot, may read it. New Inbox rows are imported at launch or on refresh. Only edit Inbox in Sheets.","Soldul, tranzacțiile, împrumuturile și notițele vor fi salvate în fișierul Buzunar din Google Drive. Aplicațiile cu acces la Drive, inclusiv Dot, îl pot citi. La pornire sau actualizare importăm rândurile noi din Inbox. În Sheets modifică doar Inbox."))},

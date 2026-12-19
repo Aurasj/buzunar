@@ -1,6 +1,10 @@
 package ro.buzunar
 
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.activity.*
 import androidx.activity.compose.*
@@ -25,7 +29,22 @@ import java.time.format.DateTimeFormatter
 import java.util.*
 import kotlinx.coroutines.launch
 
-class MainActivity: ComponentActivity(){
+class MainActivity: FragmentActivity(){
+    private val lock: AppLock by viewModels()
+    private lateinit var prompt: BiometricPrompt
+
+    override fun onResume() {
+        super.onResume()
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) lock.resume(this, prompt)
+        }
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) lock.background()
+        super.onStop()
+    }
+
     companion object {
         @Volatile private var database:Ledger? = null
         private fun journal(ctx:android.content.Context):Journal = synchronized(this) {
@@ -36,21 +55,19 @@ class MainActivity: ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        prompt=lock.attach(this)
         val dao=journal(this)
         setContent {
             MaterialTheme(colorScheme=darkColorScheme(primary=green,surface=gray,onPrimary=black,onSurface=Color.White)){
-                Surface(Modifier.fillMaxSize(),color=black){ App(dao) }
+                Surface(Modifier.fillMaxSize(),color=black){ App(dao,lock){ lock.request(this@MainActivity,prompt) } }
             }
         }
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun App(dao:Journal){
-    val entries by remember { dao.watch() }.collectAsState(initial=null)
-    val all=entries?:return
+@Composable fun App(dao:Journal,lock:AppLock,authenticate:()->Unit){
     val ctx=LocalContext.current
     val prefs=remember{ctx.getSharedPreferences("settings",0)}
-    val scope=rememberCoroutineScope()
     var tr by remember { mutableStateOf(Display(prefs.getString("language", "ro")=="ro",prefs.getString("rate","").orEmpty())) }
     var welcome by remember { mutableStateOf(!prefs.contains("language")) }
     fun applyDisplay(next:Display){
@@ -59,6 +76,14 @@ class MainActivity: ComponentActivity(){
         welcome=false
     }
     CompositionLocalProvider(LocalDisplay provides tr){
+    val screens=rememberSaveableStateHolder()
+    // Keep the Activity Result registration alive across Google's account chooser.
+    var ready by remember { mutableStateOf(false) }
+    val cloud=rememberCloud(dao,ready,showConsent=!lock.locked)
+    if(lock.locked){
+        LockScreen(lock,authenticate)
+        return@CompositionLocalProvider
+    }
     if(welcome){
         Column(Modifier.safeDrawingPadding().imePadding().widthIn(max=620.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement=Arrangement.spacedBy(14.dp)){
@@ -67,6 +92,18 @@ class MainActivity: ComponentActivity(){
         }
         return@CompositionLocalProvider
     }
+    screens.SaveableStateProvider("ledger"){
+        UnlockedApp(dao,lock,authenticate,::applyDisplay,cloud){ ready=true }
+    }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun UnlockedApp(dao:Journal,lock:AppLock,authenticate:()->Unit,applyDisplay:(Display)->Unit,cloud:Cloud,onReady:()->Unit){
+    val tr=LocalDisplay.current
+    val entries by remember { dao.watch() }.collectAsState(initial=null)
+    val all=entries?:return
+    val scope=(LocalContext.current as MainActivity).lifecycleScope
     var hide by rememberSaveable {mutableStateOf(false)}
     var page by rememberSaveable {mutableStateOf("Home")}
     var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
@@ -77,7 +114,7 @@ class MainActivity: ComponentActivity(){
     var parent by rememberSaveable {mutableStateOf("")}
     var back by rememberSaveable {mutableStateOf("Home")}
     val opening=all.find{it.kind=="Opening"}
-    val cloud=rememberCloud(dao,opening!=null)
+    LaunchedEffect(opening!=null){if(opening!=null)onReady()}
     fun open(row:Entry?=null,loan:String=""){
         back=page;edit=row?.id?:"";parent=loan;page="Form"
     }
@@ -157,11 +194,12 @@ class MainActivity: ComponentActivity(){
                     }
                     "Settings"->{
                         T(tr("Settings","Setări"))
-                        Preferences(tr,false,::applyDisplay)
+                        Preferences(tr,false,applyDisplay)
+                        LockSettings(lock,authenticate)
                         Tile(tr("Starting balance","Sold inițial"),tr.date(opening.day),cash(opening.cents),"Salary"){open(opening)}
                         Tile(tr("Loans","Împrumuturi"),tr("Manage repayments","Gestionează rambursările"),"","Loan"){page="Loans"}
                         CloudSettings(cloud)
-                        Text("Buzunar 0.3.0")
+                        Text("Buzunar 0.3.1")
                     }
                 }
             }
@@ -172,5 +210,4 @@ class MainActivity: ComponentActivity(){
         if(opening!=null&&page!="Form")Nav(page){if(it=="+")open() else page=it}
     }
 }
-    }
 }
