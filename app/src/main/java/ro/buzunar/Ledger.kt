@@ -34,6 +34,30 @@ fun List<Entry>.month(month:YearMonth) = filter { it.day.startsWith(month.toStri
 fun List<Entry>.total(kind:String) = filter { it.kind == kind }.sumOf { it.cents }
 fun List<Entry>.balance(month:YearMonth) = filter { it.day <= month.atEndOfMonth().toString() }.sumOf { it.delta }
 
+fun List<Entry>.loanFlow() = filter { it.kind in setOf("Lent","Borrowed","Received","Paid") }.sumOf { it.delta }
+
+fun List<Entry>.outstanding(kind:String, month:YearMonth):Long {
+    val repayment = when(kind) {
+        "Lent" -> "Received"
+        "Borrowed" -> "Paid"
+        else -> error("Unknown loan direction")
+    }
+    val cutoff = month.atEndOfMonth().toString()
+    return sumOf {
+        when {
+            it.day > cutoff -> 0L
+            it.kind == kind -> it.cents
+            it.kind == repayment -> -it.cents
+            else -> 0L
+        }
+    }
+}
+
+fun List<Entry>.validRepayment(loan:Entry, day:String, amount:Long, editingId:String?):Boolean {
+    val paid = filter { it.parent == loan.id && it.id != editingId }.sumOf { it.cents }
+    return day >= loan.day && amount > 0 && amount <= loan.cents - paid
+}
+
 @Dao
 interface Journal {
     @Query("SELECT * FROM Entry ORDER BY day DESC, created DESC")

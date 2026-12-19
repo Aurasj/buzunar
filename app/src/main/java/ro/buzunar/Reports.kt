@@ -74,5 +74,5 @@ import kotlinx.coroutines.launch
     T("Previous month · "+money(prev),16)
     if(prev>0)T(String.format(Locale.US,"%+.1f%% spending",100.0*(out-prev)/prev),16,if(out>prev)red else green)
     T("Monthly report")
-    listOf("Opening balance" to (all.balance(m.minusMonths(1))+rows.total("Opening")),"Income" to inc,"Expenses" to out,"Loan cash flow" to rows.filter{it.category=="Loan"}.sumOf{it.delta},"Closing balance" to all.balance(m)).forEach{(s,v)->T(s+"   "+money(v),16)}
+    listOf("Opening balance" to (all.balance(m.minusMonths(1))+rows.total("Opening")),"Income" to inc,"Expenses" to out,"Loan cash flow" to rows.loanFlow(),"Closing balance" to all.balance(m)).forEach{(s,v)->T(s+"   "+money(v),16)}
 }

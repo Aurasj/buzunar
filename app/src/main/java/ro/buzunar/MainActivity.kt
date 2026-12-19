@@ -25,10 +25,17 @@ import java.util.*
 import kotlinx.coroutines.launch
 
 class MainActivity: ComponentActivity(){
+    companion object {
+        @Volatile private var database:Ledger? = null
+        private fun journal(ctx:android.content.Context):Journal = synchronized(this) {
+            val db=database ?: Room.databaseBuilder(ctx.applicationContext,Ledger::class.java,"buzunar.db").build().also{database=it}
+            db.journal()
+        }
+    }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val dao=Room.databaseBuilder(applicationContext,Ledger::class.java,"buzunar.db").build().journal()
+        val dao=journal(this)
         setContent {
             MaterialTheme(colorScheme=darkColorScheme(primary=green,surface=gray,onPrimary=black,onSurface=Color.White)){
                 Surface(Modifier.fillMaxSize(),color=black){ App(dao) }
@@ -54,7 +61,7 @@ class MainActivity: ComponentActivity(){
     var back by rememberSaveable {mutableStateOf("Home")}
     val opening=all.find{it.kind=="Opening"}
     fun open(row:Entry?=null,loan:String=""){
-        back=page;edit=row?.id?:"";parent=loan;page="Form";hide=false
+        back=page;edit=row?.id?:"";parent=loan;page="Form"
     }
     fun cash(n:Long):String {
         if(hide)return "••••"
@@ -76,7 +83,7 @@ class MainActivity: ComponentActivity(){
                 Editor(all.find{it.id==edit},all,parent,opening==null,{row->
                     scope.launch {
                         dao.put(row)
-                        period=row.day.take(7)
+                        if(opening!=null && row.kind!="Opening") period=row.day.take(7)
                         page=if(opening==null)"Home" else back
                     }
                 },{row->scope.launch{dao.remove(row);page=back}})
@@ -110,7 +117,7 @@ class MainActivity: ComponentActivity(){
                                 val c=if(k=="Lent")green else red
                                 Column(Modifier.weight(1f).clip(round).background(c.copy(alpha=.14f)).clickable{page="Loans"}.padding(13.dp)){
                                     T(if(k=="Lent")"Owed to you" else "You owe",14,c)
-                                    T(cash(all.filter{it.kind==k}.sumOf{all.remaining(it)}),17)
+                                    T(cash(all.outstanding(k,m)),17)
                                 }
                             }
                         }
@@ -123,7 +130,7 @@ class MainActivity: ComponentActivity(){
                     "History"->History(m,rows,::cash){open(it)}
                     "Stats"->Stats(m,all,::cash)
                     "Loans"->{
-                        T("Loans")
+                        T("Loans · all dates")
                         Go("Add loan"){open(loan="new")}
                         all.filter{it.kind in listOf("Lent","Borrowed")}.forEach { l->
                             val rest=all.remaining(l)
@@ -147,7 +154,7 @@ class MainActivity: ComponentActivity(){
                                 prefs.edit().putString("rate",rate).apply()
                             } else android.widget.Toast.makeText(ctx,"Invalid rate",0).show()
                         }
-                        Text("Buzunar 0.1 · Stored only on this device")
+                        Text("Buzunar 0.1.1 · Stored only on this device")
                     }
                 }
             }

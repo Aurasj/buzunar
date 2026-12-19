@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
     }
     if(!start && loan==null && payments.isEmpty()){
         Choices(listOf("Expense","Income","Loan"),if(lending)"Loan" else kind){
+            if(it=="Loan" && lending || it==kind) return@Choices
             kind=if(it=="Loan")"Lent" else it
             cat=if(it=="Income")"Salary" else "Groceries"
         }
@@ -79,7 +80,7 @@ import kotlinx.coroutines.launch
             lending&&title.isBlank()->"Enter a name."
             lending&&due!=""&&due<day->"Due date is before the loan."
             payments.any{it.day<day}||payments.sumOf{it.cents}>n->"Check existing repayments."
-            loan!=null&&(day<loan.day||n>all.remaining(loan)+(old?.cents?:0L))->"Check the loan date and remaining amount."
+            loan!=null&&!all.validRepayment(loan,day,n,old?.id)->"Check the loan date and remaining amount."
             else->""
         }
         if(error.isEmpty()&&!busy&&n!=null){
