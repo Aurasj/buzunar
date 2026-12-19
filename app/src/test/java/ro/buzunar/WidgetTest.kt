@@ -23,4 +23,11 @@ class WidgetTest {
         assertEquals(-50.0,(data+row(0,100)).widgetSummary(date).change!!,0.001)
         assertEquals(0.0,(data+row(0,200)).widgetSummary(date).change!!,0.001)
     }
+    @Test fun rollingWeekSpansMonthsAndKeepsEmptyDays(){
+        val week=listOf(row(-7,1),row(-6,30),row(-6,20),row(-1,500,"Income"),row(0,200),row(1,100))
+            .weekExpenses(date)
+        assertEquals(date.minusDays(6),week.first().first)
+        assertEquals(date,week.last().first)
+        assertEquals(listOf(50L,0L,0L,0L,0L,0L,200L),week.map{it.second})
+    }
 }

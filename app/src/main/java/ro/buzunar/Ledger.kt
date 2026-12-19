@@ -178,3 +178,15 @@ fun List<Entry>.widgetSummary(today:LocalDate):WidgetSummary {
         100.0*(spent.toDouble()*(today.dayOfMonth-1)-past)/past else null
     return WidgetSummary(spent,daily.size,monthly.size,change)
 }
+
+fun List<Entry>.weekExpenses(today:LocalDate):List<Pair<LocalDate,Long>> {
+    val first=today.minusDays(6)
+    val start=first.toString()
+    val end=today.toString()
+    val totals=asSequence().filter{it.kind=="Expense" && it.day>=start && it.day<=end}
+        .groupingBy{it.day}.fold(0L){total,row->total+row.cents}
+    return (0L..6L).map{offset->
+        val day=first.plusDays(offset)
+        day to (totals[day.toString()] ?: 0L)
+    }
+}

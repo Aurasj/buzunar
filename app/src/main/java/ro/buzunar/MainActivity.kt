@@ -259,7 +259,7 @@ class MainActivity: FragmentActivity(){
                         Tile(tr("Starting balance","Sold inițial"),tr.date(opening.day),cash(opening.cents),"Salary"){open(opening)}
                         Tile(tr("Loans","Împrumuturi"),tr("Manage repayments","Gestionează rambursările"),"","Loan"){page="Loans"}
                         CloudSettings(cloud)
-                        Text("Buzunar 0.4.3")
+                        Text("Buzunar 0.4.4")
                     }
                 }
             }
