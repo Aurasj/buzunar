@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 import java.time.*
 import java.util.concurrent.TimeUnit
 
@@ -107,15 +108,61 @@ private fun weekChart(week:List<Pair<LocalDate,Long>>,tr:Display):android.graphi
 }
 
 private const val CHANNEL="buzunar_reminders"
-fun notifyPocket(ctx:Context,key:String,body:String){
+fun notifyPocket(ctx:Context,key:String,body:String):Boolean{
     val prefs=settings(ctx)
-    if(!prefs.getBoolean("alerts",false)||!NotificationManagerCompat.from(ctx).areNotificationsEnabled())return
-    val manager=ctx.getSystemService(NotificationManager::class.java)?:return
+    if(!prefs.getBoolean("alerts",false)||!NotificationManagerCompat.from(ctx).areNotificationsEnabled())return false
+    val manager=ctx.getSystemService(NotificationManager::class.java)?:return false
     manager.createNotificationChannel(NotificationChannel(CHANNEL,"Buzunar",NotificationManager.IMPORTANCE_DEFAULT))
     val msg=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.pocket).setContentTitle("Buzunar")
-        .setContentText(body).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setAutoCancel(true).setContentIntent(launch(ctx)).build()
-    try{manager.notify(key,1,msg)}catch(_:SecurityException){return}
+    if(manager.getNotificationChannel(CHANNEL)?.importance==NotificationManager.IMPORTANCE_NONE)return false
+    return try{manager.notify(key,1,msg);true}catch(_:SecurityException){false}
+}
+
+private val weeklyLock=kotlinx.coroutines.sync.Mutex()
+private suspend fun weeklySummary(ctx:Context,dao:Journal)=weeklyLock.withLock{
+    val sunday=summarySunday(LocalDateTime.now())?:return@withLock
+    val prefs=settings(ctx)
+    if(!prefs.getBoolean("alerts",false) || !prefs.getBoolean("weekly",true) ||
+        prefs.getString("lastSunday",null)==sunday.toString())return@withLock
+    val rows=dao.snapshot()
+    if(rows.none{it.kind=="Opening"})return@withLock
+    val w=rows.weekReview(sunday)
+    val tr=display(ctx)
+    val count=if(w.count==1)tr("1 transaction","1 tranzacție") else w.count.toString()+tr(" transactions"," tranzacții")
+    val trend=when{
+        w.expenses==0L->tr("No expenses","Fără cheltuieli")
+        w.previous==0L->tr("No previous spending","Fără cheltuieli săptămâna trecută")
+        w.expenses==w.previous->tr("Spending unchanged","Cheltuieli neschimbate")
+        else->tr("Spending ","Cheltuieli ")+String.format(tr.locale,"%+.1f%%",100.0*(w.expenses-w.previous)/w.previous)+
+            tr(" vs last week"," față de săptămâna trecută")
+    }
+    if(notifyPocket(ctx,"weekly",tr("Weekly summary","Rezumat săptămânal")+" · "+count+" · "+trend))
+        prefs.edit().putString("lastSunday",sunday.toString()).apply()
+    Unit
+}
+
+private fun scheduleSummary(ctx:Context){
+    val now=ZonedDateTime.now()
+    val sunday=now.toLocalDate().plusDays(7L-now.dayOfWeek.value)
+    val target=sunday.atTime(20,0).atZone(now.zone)
+    val next=if(target.isAfter(now))target else target.plusWeeks(1)
+    val job=OneTimeWorkRequestBuilder<WeeklyWorker>()
+        .setInitialDelay(Duration.between(now,next).toMillis(),TimeUnit.MILLISECONDS).build()
+    WorkManager.getInstance(ctx).enqueueUniqueWork("weekly-"+next.toLocalDate(),ExistingWorkPolicy.KEEP,job)
+}
+class WeeklyWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){
+    override suspend fun doWork():Result{
+        val ctx=applicationContext
+        scheduleSummary(ctx)
+        if(settings(ctx).getBoolean("alerts",false)){
+            val dao=MainActivity.journal(ctx)
+            dao.postDue(LocalDate.now())
+            weeklySummary(ctx,dao)
+        }
+        return Result.success()
+    }
 }
 
 class PocketWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){
@@ -124,6 +171,7 @@ class PocketWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,para
         val dao=MainActivity.journal(ctx)
         val today=LocalDate.now()
         val count=dao.postDue(today)
+        weeklySummary(ctx,dao)
         refreshWidgets(ctx)
         dailyCopy(ctx,dao)
         val prefs=settings(ctx)
@@ -147,6 +195,7 @@ class PocketWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,para
     }
 }
 fun schedulePocket(ctx:Context){
+    scheduleSummary(ctx)
     val job=PeriodicWorkRequestBuilder<PocketWorker>(6,TimeUnit.HOURS).build()
     WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("pocket-maintenance",ExistingPeriodicWorkPolicy.KEEP,job)
 }
@@ -156,6 +205,7 @@ fun schedulePocket(ctx:Context){
     val tr=LocalDisplay.current
     val prefs=settings(ctx)
     var enabled by remember{mutableStateOf(prefs.getBoolean("alerts",false)&&NotificationManagerCompat.from(ctx).areNotificationsEnabled())}
+    var weekly by remember{mutableStateOf(prefs.getBoolean("weekly",true))}
     var denied by remember{mutableStateOf(false)}
     fun setAlerts(value:Boolean){
         enabled=value
@@ -174,6 +224,14 @@ fun schedulePocket(ctx:Context){
         else {denied=on&&!NotificationManagerCompat.from(ctx).areNotificationsEnabled();setAlerts(on&&!denied)}
     })
     if(denied)Text(tr("Allow notifications in Android settings.","Permite notificările în setările Android."))
+    T(tr("Weekly summary","Rezumat săptămânal"),17)
+    Text(tr("Sunday around 8 pm. Transaction count and spending change, without amounts.",
+        "Duminică în jurul orei 20. Numărul de tranzacții și evoluția cheltuielilor, fără sume."))
+    Switch(checked=enabled && weekly,enabled=enabled,onCheckedChange={
+        weekly=it
+        prefs.edit().putBoolean("weekly",it).apply()
+        if(!it)NotificationManagerCompat.from(ctx).cancel("weekly",1)
+    })
     T(tr("Widgets","Widgeturi"))
     Text(tr("Long press the home screen → Widgets → Buzunar. Choose 2×2 or 4×2.",
         "Ține apăsat pe ecranul principal → Widgeturi → Buzunar. Alege 2×2 sau 4×2."))

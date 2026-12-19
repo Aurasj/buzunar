@@ -62,7 +62,7 @@ class MainActivity: FragmentActivity(){
     companion object {
         @Volatile private var database:Ledger? = null
         fun journal(ctx:android.content.Context):Journal = synchronized(this) {
-            val db=database ?: Room.databaseBuilder(ctx.applicationContext,Ledger::class.java,"buzunar.db").addMigrations(migration12,migration23).build().also{database=it}
+            val db=database ?: Room.databaseBuilder(ctx.applicationContext,Ledger::class.java,"buzunar.db").addMigrations(migration12,migration23,migration34).build().also{database=it}
             db.journal()
         }
     }
@@ -132,6 +132,19 @@ class MainActivity: FragmentActivity(){
     val prefs=settings(activity)
     var planning by remember{mutableStateOf(prefs.planning())}
     val plans by remember{dao.observePlans()}.collectAsState(initial=emptyList())
+    val pending by remember{dao.watchPending()}.collectAsState(initial=emptyList())
+    val processed by remember{dao.watchReceipts()}.collectAsState(initial=emptyList())
+    val localVersion by produceState<String?>(null,all,plans,processed,pending,planning.budget,activity.today,cloud.linked){
+        val b=planning.budget
+        val date=activity.today
+        val schedules=plans
+        val ids=processed
+        val review=pending
+        value=if(cloud.linked)kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){
+            syncVersion(all,schedules,ids,review,b,date)
+        } else null
+    }
+    val dirty=cloud.linked && localVersion!=null && localVersion!=cloud.uploaded
     val forecast=remember(all,plans,planning.budget,activity.today){outlook(all,plans,planning.budget,activity.today)}
     fun updatePlan(p:Planning){planning=p;prefs.storePlanning(p)}
     val undo=remember{SnackbarHostState()}
@@ -150,6 +163,11 @@ class MainActivity: FragmentActivity(){
     val hide=activity.privateAmounts
     var page by rememberSaveable {mutableStateOf("Home")}
     var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
+    var lastMonth by rememberSaveable{mutableStateOf(YearMonth.from(activity.today).toString())}
+    LaunchedEffect(activity.today){
+        period=activeMonth(period,lastMonth,activity.today)
+        lastMonth=YearMonth.from(activity.today).toString()
+    }
     val m=YearMonth.parse(period)
     val month=remember(all,m){all.month(m)}
     val rows=month.filter{it.kind!="Opening"}
@@ -157,11 +175,61 @@ class MainActivity: FragmentActivity(){
     var parent by rememberSaveable {mutableStateOf("")}
     var back by rememberSaveable {mutableStateOf("Home")}
     val opening=all.find{it.kind=="Opening"}
-    LaunchedEffect(opening!=null){
+    LaunchedEffect(opening!=null,activity.today){
         if(opening!=null){
-            if(dao.postDue(LocalDate.now())>0)notifyPocket(activity,"posted",tr("Recurring entries recorded","Tranzacții recurente înregistrate"))
+            if(dao.postDue(activity.today)>0)notifyPocket(activity,"posted",tr("Recurring entries recorded","Tranzacții recurente înregistrate"))
             onReady()
         }
+    }
+    var saving by remember{mutableStateOf(false)}
+    var attempt by remember{mutableStateOf<Attempt?>(null)}
+    var deferred by remember{mutableStateOf(false)}
+    LaunchedEffect(pending.isEmpty()){if(pending.isEmpty())deferred=false}
+    fun conflict(){
+        uiScope.launch{undo.showSnackbar(tr("Entry changed or repayment exceeds the balance. Check the loan.",
+            "Date modificate sau rambursare peste sold. Verifică împrumutul."))}
+    }
+    fun submit(input:Attempt,confirmed:Boolean=false){
+        if(saving)return
+        saving=true
+        scope.launch{
+            try{
+                val row=input.row
+                when(dao.saveChecked(row,input.old,confirmed)){
+                    WriteResult.DUPLICATE->attempt=input
+                    WriteResult.CONFLICT->conflict()
+                    WriteResult.SAVED->{
+                        if(input.quick){
+                            offerUndo(tr("Added · ","Adăugat · ")+row.title){dao.undoFavorite(row)}
+                        }else{
+                            val list=planning.favorites.filterNot{it==input.old?.favorite()}
+                            val next=if(input.star && row.kind in listOf("Expense","Income"))(list+row.favorite()).distinct() else list
+                            if(next!=planning.favorites)updatePlan(planning.copy(favorites=next))
+                            if(opening!=null && row.kind!="Opening")period=row.day.take(7)
+                            page=if(opening==null)"Home" else back
+                        }
+                    }
+                }
+            }finally{saving=false}
+        }
+    }
+    fun decide(item:Pending,accept:Boolean){
+        if(saving)return
+        saving=true
+        scope.launch{
+            try{
+                if(!dao.resolve(item,accept)){deferred=true;conflict()}
+            }finally{saving=false}
+        }
+    }
+    val manual=attempt
+    val queued=pending.firstOrNull()
+    if(manual!=null){
+        DuplicatePrompt(manual.row,all.find{it.matchesPurchase(manual.row)},false,saving,
+            {attempt=null;submit(manual,true)},{attempt=null},{attempt=null})
+    }else if(queued!=null && !deferred && page=="Home" && !cloud.busy && opening!=null){
+        DuplicatePrompt(queued.item,all.find{it.matchesPurchase(queued.item)},true,saving,
+            {decide(queued,true)},{decide(queued,false)},{deferred=true})
     }
     fun open(row:Entry?=null,loan:String=""){
         back=page;edit=row?.id?:"";parent=loan;page="Form"
@@ -199,6 +267,12 @@ class MainActivity: FragmentActivity(){
         }
         if(hide && !lock.busy && lock.message.isNotBlank() && page in listOf("Home","Stats","Loans"))
             Text(lock.message,color=red)
+        if(page=="Home" && opening!=null && pending.isNotEmpty()){
+            TextButton({deferred=false}){Text(tr("Review possible duplicates","Verifică posibilele dubluri")+" ("+pending.size+")")}
+        }
+        if(page in listOf("Home","Settings") && opening!=null && dirty && !cloud.busy){
+            TextButton({cloud.ask()}){Text(tr("Unsynced changes · Sync now","Modificări nesincronizate · Sincronizează acum"),color=Color(0xFFFFD873))}
+        }
         key(page,opening==null&&page!="Backup"){
         val refresh=page=="Home" && cloud.linked && opening!=null
         val content:@Composable ()->Unit={
@@ -217,18 +291,22 @@ class MainActivity: FragmentActivity(){
                     }
                 }
             }else if(opening==null||page=="Form"){
-                Editor(all.find{it.id==edit},all,parent,opening==null,planning.favorites,{row,star->
-                    val old=all.find{it.id==row.id}?.favorite()
-                    scope.launch {
-                        dao.put(row)
-                        val list=planning.favorites.filterNot{it==old}
-                        val next=if(star && row.kind in listOf("Expense","Income"))(list+row.favorite()).distinct() else list
-                        if(next!=planning.favorites)updatePlan(planning.copy(favorites=next))
-                        if(opening!=null && row.kind!="Opening") period=row.day.take(7)
-                        page=if(opening==null)"Home" else back
+                val original=all.find{it.id==edit}
+                Editor(original,all,parent,opening==null,planning.favorites,saving,{row,star->
+                    submit(Attempt(row,original,star,false))
+                },{row->
+                    if(!saving){
+                        saving=true
+                        scope.launch{
+                            try{
+                                if(dao.deleteChecked(row)){
+                                    page=back
+                                    offerUndo(tr("Transaction deleted","Tranzacție ștearsă")){dao.undoRemoval(row)}
+                                }else conflict()
+                            }finally{saving=false}
+                        }
                     }
-                },{row->scope.launch{dao.remove(row);page=back
-                    offerUndo(tr("Transaction deleted","Tranzacție ștearsă")){dao.undoRemoval(row)}}})
+                })
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
                 if(page in listOf("History","Stats","Home")){
@@ -264,13 +342,7 @@ class MainActivity: FragmentActivity(){
                                 planning.favorites.forEach{f->
                                     val title=if(f.title==f.category)tr.label(f.category) else f.title
                                     AssistChip(onClick={
-                                        val row=f.transaction(LocalDate.now())
-                                        scope.launch{
-                                            dao.put(row)
-                                            offerUndo(tr("Added · ","Adăugat · ")+title){
-                                                dao.undoFavorite(row)
-                                            }
-                                        }
+                                        submit(Attempt(f.transaction(LocalDate.now()),null,false,true))
                                     },label={Text(title+" · "+tr.amount(if(f.kind=="Expense")-f.cents else f.cents))},
                                         leadingIcon={Icon(Icons.Default.Star,null,tint=green)})
                                 }

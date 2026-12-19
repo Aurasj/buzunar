@@ -34,7 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 
-@Composable fun Editor(old:Entry?,all:List<Entry>,parent:String,setup:Boolean,favorites:List<Favorite>,save:(Entry,Boolean)->Unit,delete:(Entry)->Unit){
+@Composable fun Editor(old:Entry?,all:List<Entry>,parent:String,setup:Boolean,favorites:List<Favorite>,busy:Boolean,save:(Entry,Boolean)->Unit,delete:(Entry)->Unit){
     val tr=LocalDisplay.current
     val focus=remember{FocusRequester()}
     val focusManager=LocalFocusManager.current
@@ -60,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
     var note by rememberSaveable{mutableStateOf(old?.note?:"")}
     var error by rememberSaveable{mutableStateOf("")}
     var confirm by remember{mutableStateOf(false)}
-    var busy by remember{mutableStateOf(false)}
     val unit=if(useEur)"EUR" else "RON"
     val n=parseAmount(amount)?.let{toLei(it,if(useEur)tr.rate else "")}
     val submit:()->Unit={
@@ -74,7 +73,6 @@ import androidx.compose.ui.text.style.TextOverflow
             else->""
         }
         if(error.isEmpty()&&!busy&&n!=null){
-            busy=true
             focusManager.clearFocus()
             val category=when{start->"Opening";loan!=null||lending->"Loan";else->cat.trim().ifBlank{"Other"}}
             save(Entry(old?.id?:if(start)"opening" else UUID.randomUUID().toString(),day,kind,n,
@@ -149,7 +147,7 @@ import androidx.compose.ui.text.style.TextOverflow
                 if(lending)DateField(true,due){due=it}
                 if(!start)Field(tr("Note (optional)","Notiță (opțional)"),note){note=it}
             }
-            if(old!=null&&!start&&payments.isEmpty()){
+            if(!busy&&old!=null&&!start&&payments.isEmpty()){
                 TextButton({confirm=true}){T(tr("Delete transaction","Șterge tranzacția"),15,red)}
                 if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(tr("Delete transaction?","Ștergi tranzacția?"))},
                     confirmButton={TextButton({confirm=false;delete(old)}){Text(tr("Delete","Șterge"))}},

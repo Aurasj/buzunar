@@ -28,3 +28,5 @@ Citește întotdeauna din nou foile. Pentru sold și datorii consultă Summary �
 ## Buget și salariu
 
 Pentru „Îmi permit X lei azi?”, verifică data sincronizării și tranzacțiile încă neprocesate. Compară X cu suma zilnică orientativă, cu disponibilul până la salariu și separat cu restul bugetului săptămânal. Prezintă ce rămâne după achiziție. Nu scădea din nou plățile rezervate. Bugetul săptămânal poate fi depășit. Estimarea nu include cheltuieli neînregistrate sau împrumuturi fără scadență. Dacă perioada sau datele nu sunt actuale, cere o sincronizare. Dacă ziua salariului lipsește, indică Setări → Buget și salariu. Nu înregistra o cheltuială pentru o întrebare ipotetică.
+
+Pentru suma rămasă azi folosește „Suggested additional spending today RON”. „Recalculated daily average RON” este media disponibilului rămas. Tranzacțiile în așteptarea confirmării de pe telefon sunt excluse din totaluri. Dacă există dubluri în așteptare, menționează-le separat și nu le retrimite. Un ID procesat poate indica și o tranzacție ignorată de utilizator.

@@ -47,6 +47,14 @@ Pending device checks for 0.4.0: upgrade from 0.2.0 without data loss, lock and 
 
 ## Planning
 
-Settings → Budget & payday accepts a weekly target in the display currency and a payday from 1 to 31. Clear either field to disable it. Weeks run Monday through Sunday and count expenses only. The red part of the bar is spending above the target. Payday starts a new cycle, capped to the last day in shorter months. Record the salary separately. The app subtracts unpaid loans due before payday (including overdue loans) and scheduled expenses up to but excluding payday. The remaining balance divided by the days including today is a guide, recalculated after each entry. Unknown expenses and loans without a due date are excluded.
+Settings → Budget & payday accepts a weekly target in the display currency and a payday from 1 to 31. Clear either field to disable it. Weeks run Monday through Sunday and count expenses only. The red part of the bar is spending above the target. Payday starts a new cycle, capped to the last day in shorter months. Record the salary separately. The app subtracts unpaid loans due before payday (including overdue loans) and scheduled expenses up to but excluding payday. The daily average recalculates after each entry. Today's remaining allocation adds back today's unreserved spending before dividing by days left, then subtracts that spending. Scheduled charges and payments on loans already reserved do not reduce the daily allowance twice. Unknown expenses and loans without a due date are excluded.
 
 Star an expense or income and save it. Tap its Home shortcut once to post a new transaction for today. Undo is available briefly after deletion or quick entry. Remove shortcuts from Settings. Stats → Compare months compares the selected month to an earlier month, using a matching cutoff for the current month.
+
+## Review and recovery
+
+- Transactions with different IDs on the same day and with the same type and amount prompt for review when their category or title matches. Loans compare names and repayments compare loan IDs. Same-ID Dot retries are ignored. Pending imports and scheduled items do not change totals until accepted. Skipping a Dot item records its ID as processed. Decisions are published at the next sync.
+- Home and Settings show an unsynced indicator when the current snapshot differs from the last successful upload. It checks local changes only. Pull to refresh to read new Inbox items.
+- Weekly alerts use local Sunday around 20:00, with a catch-up window through Monday morning if Android delays background work. They show counts and percentage change without amounts. Enable notifications in Settings to use this option.
+- Daily backups now need persistent read and write access. If an older document is write-only, re-enable daily backup with a new file. A verified encrypted recovery copy stays in app-private storage on the phone and can be previewed with the backup password. It does not survive uninstall or clearing app data. Keep a separate external backup.
+- Room migration 3 to 4 creates the pending review queue. Existing backups without pending rows remain readable.

@@ -16,6 +16,7 @@ import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.*
 
 class Cloud {
+    var uploaded by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
     var linked by mutableStateOf(false)
     var status by mutableStateOf("")
@@ -30,6 +31,7 @@ class Cloud {
     val prefs=remember{ctx.getSharedPreferences("settings",0)}
     val scope=rememberCoroutineScope()
     val cloud=remember{Cloud().apply{
+        uploaded=prefs.getString("uploadedVersion",null)
         linked=prefs.getBoolean("sync",false)
         status=prefs.getString("stamp",null)?.let{"Last sync "+it}?:""
     }}
@@ -48,6 +50,7 @@ class Cloud {
         scope.launch{
             try{
                 cloud.status=withContext(Dispatchers.IO){syncSheet(token,prefs,dao,!cloud.linked)}
+                cloud.uploaded=prefs.getString("uploadedVersion",null)
                 if(prefs.getInt("lastImported",0)>0)notifyPocket(ctx,"dot",tr("New Dot entries imported","Tranzacții noi importate din Dot"))
             }catch(e:Exception){fail(e)}
             finally{cloud.busy=false;cloud.linked=prefs.getBoolean("sync",false)}

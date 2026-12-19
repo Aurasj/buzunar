@@ -107,7 +107,10 @@ fun SharedPreferences.storePlanning(data:Planning){edit().putString("planning",d
                     if(b.weekly>0)HorizontalDivider(color=Color(0xFF44484E))
                     T(tr("Until payday","Până la salariu")+" · "+tr.date(o.payday.toString()),16)
                     if(o.available<0 && !hidden)T(tr("Shortfall ","Deficit ")+cash(-o.available),18,red)
-                    else T(cash(o.daily)+tr(" / day"," / zi"),21,green)
+                    else {
+                        T(tr("Left today · ","Mai ai azi · ")+cash(o.leftToday),19,green)
+                        Text(tr("Daily average · ","Media pe zi · ")+cash(o.daily),fontSize=14.sp)
+                    }
                     Text(tr("Available ","Disponibil ")+cash(o.available)+" · "+o.days+(if(o.days==1)tr(" day"," zi") else tr(" days"," zile")),fontSize=14.sp)
                     if(!hidden)Text(tr("Reserved for payments · ","Rezervat pentru plăți · ")+cash(o.due+o.scheduled),fontSize=14.sp)
                 }

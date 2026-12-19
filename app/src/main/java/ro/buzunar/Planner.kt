@@ -10,8 +10,9 @@ fun Entry.favorite()=Favorite(kind,cents,category,title,note)
 data class Budget(val weekly:Long=0,val payday:Int=0)
 data class Planning(val budget:Budget=Budget(),val favorites:List<Favorite> = emptyList())
 data class Outlook(val monday:LocalDate,val weeklySpent:Long,val todaySpent:Long,val payday:LocalDate?,
-    val days:Int,val scheduled:Long,val due:Long,val available:Long) {
+    val days:Int,val scheduled:Long,val due:Long,val available:Long,val unreservedToday:Long=0) {
     val daily get()=if(days>0)available.coerceAtLeast(0)/days else 0L
+    val leftToday get()=if(days>0)((available+unreservedToday)/days-unreservedToday).coerceAtLeast(0) else 0L
 }
 fun Budget.nextPayday(today:LocalDate):LocalDate? {
     if(payday !in 1..31)return null
@@ -40,9 +41,23 @@ fun outlook(rows:List<Entry>,plans:List<Plan>,b:Budget,today:LocalDate):Outlook 
         due=posted.filter{it.kind=="Borrowed" && it.due.isNotBlank() && it.due<next.toString()}
             .sumOf{posted.remaining(it).coerceAtLeast(0)}
     }
+    // Scheduled expenses and repayments already reserved are not ordinary daily spending.
+    val loans=posted.filter{it.kind=="Borrowed"}.associateBy{it.id}
+    val todayRows=posted.onDay(today)
+    val unreserved=todayRows.sumOf{e->
+        when(e.kind){
+            "Expense" -> if(e.id.startsWith("plan-"))0L else e.cents
+            "Lent" -> e.cents
+            "Paid" -> {
+                val deadline=loans[e.parent]?.due.orEmpty()
+                if(deadline.isNotEmpty() && next!=null && deadline<next.toString())0L else e.cents
+            }
+            else -> 0L
+        }
+    }
     return Outlook(monday,posted.filter{it.day>=start}.total("Expense"),posted.onDay(today).total("Expense"),
         next,if(next==null)0 else ChronoUnit.DAYS.between(today,next).toInt(),scheduled,due,
-        posted.sumOf{it.delta}-scheduled-due)
+        posted.sumOf{it.delta}-scheduled-due,unreserved)
 }
 data class MonthTotals(val income:Long,val expenses:Long) {
     val net get()=income-expenses

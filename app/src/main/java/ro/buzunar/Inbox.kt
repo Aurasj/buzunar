@@ -3,11 +3,12 @@ package ro.buzunar
 import java.time.LocalDate
 
 val inboxHeader=listOf("ID","Date","Type","RON","Category","Title","Note","LoanID","Due")
-data class Batch(val entries:List<Entry>, val rejected:List<Int>)
+data class Batch(val entries:List<Entry>, val rejected:List<Int>,val review:List<Entry> = emptyList())
 
 // Dot only appends rows. A local receipt survives edits and deletions.
 fun parseInbox(rows:List<List<String>>,seen:Set<String>,existing:List<Entry>,today:LocalDate):Batch {
     val accepted=mutableListOf<Entry>()
+    val review=mutableListOf<Entry>()
     val invalid=mutableListOf<Int>()
     val ids=seen.toMutableSet()
     val ledger=existing.toMutableList()
@@ -39,10 +40,10 @@ fun parseInbox(rows:List<List<String>>,seen:Set<String>,existing:List<Entry>,tod
             require(!loan||v[5].isNotBlank())
             val e=Entry(id,v[1],type,amount,parent?.title?:v[5].ifBlank{cat},cat,v[6],parent?.id?:"",v[8])
             require(ledger.none{it.id==id})
-            ledger.add(e)
-            accepted.add(e)
+            if(ledger.any{it.matchesPurchase(e)})review.add(e)
+            else {ledger.add(e);accepted.add(e)}
             ids.add(id)
         }catch(e:Exception){invalid.add(index+2)}
     }
-    return Batch(accepted,invalid)
+    return Batch(accepted,invalid,review)
 }

@@ -23,16 +23,30 @@ import javax.crypto.*
 import javax.crypto.spec.*
 
 private const val LIMIT=16*1024*1024
+internal fun readCopy(ctx:android.content.Context,target:Uri):ByteArray {
+    val out=ByteArrayOutputStream()
+    requireNotNull(ctx.contentResolver.openInputStream(target)).use{stream->
+        val buf=ByteArray(8192)
+        while(true){
+            val count=stream.read(buf)
+            if(count<0)break
+            require(out.size()+count<=LIMIT)
+            out.write(buf,0,count)
+        }
+    }
+    return out.toByteArray()
+}
 internal fun encode(a:Archive,tr:Display,planning:Planning):ByteArray {
     val data=JSONObject().put("version",1).put("ro",tr.ro).put("rate",tr.rate)
         .put("planning",planning.json())
         .put("entries",JSONArray(a.rows.map{e->listOf(e.id,e.day,e.kind,e.cents,e.title,e.category,e.note,e.parent,e.due,e.created)}))
+        .put("pending",JSONArray(a.pending.map{it.item}.map{e->listOf(e.id,e.day,e.kind,e.cents,e.title,e.category,e.note,e.parent,e.due,e.created)}))
         .put("receipts",JSONArray(a.seen))
         .put("plans",JSONArray(a.plans.map{p->listOf(p.id,p.title,p.category,p.kind,p.cents,p.start,p.frequency,p.step,p.paused)}))
         .put("categories",JSONArray(a.categories.map{c->listOf(c.name,c.kind,c.icon,c.color)}))
     return data.toString().toByteArray().also{require(it.size<=LIMIT-64)}
 }
-private fun decode(bytes:ByteArray):Triple<Archive,Display,Planning>{
+internal fun decode(bytes:ByteArray):Triple<Archive,Display,Planning>{
     val obj=JSONObject(String(bytes,Charsets.UTF_8))
     require(obj.getInt("version")==1)
     val d=Display(obj.getBoolean("ro"),obj.getString("rate"))
@@ -78,7 +92,18 @@ private fun decode(bytes:ByteArray):Triple<Archive,Display,Planning>{
         }
     }
     require(plans.distinctBy{it.id}.size==plans.size&&categories.distinctBy{it.name}.size==categories.size)
-    return Triple(Archive(entries,receipts,plans,categories),d,obj.optJSONObject("planning")?.let{readPlanning(it)}?:Planning())
+    val pending=if(!obj.has("pending"))emptyList() else read("pending"){v->
+        val e=Entry(v.getString(0),v.getString(1),v.getString(2),v.getLong(3),v.getString(4),v.getString(5),
+            v.getString(6),v.getString(7),v.getString(8),v.getLong(9))
+        require(e.id.startsWith("dot-") || e.id.startsWith("plan-"))
+        require(e.id !in indexed && e.id !in receipts && LocalDate.parse(e.day).year in 1..9999)
+        require(e.kind in listOf("Expense","Income","Lent","Borrowed","Paid","Received") && e.cents in 1L..999999999999L)
+        if(e.due.isNotEmpty())require(LocalDate.parse(e.due)>=LocalDate.parse(e.day))
+        require(e.parent.isNotEmpty()==(e.kind=="Paid"||e.kind=="Received"))
+        Pending(e.id,e)
+    }
+    require(pending.distinctBy{it.key}.size==pending.size)
+    return Triple(Archive(entries,receipts,plans,categories,pending),d,obj.optJSONObject("planning")?.let{readPlanning(it)}?:Planning())
 }
 internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
     val salt=if(write)ByteArray(16).also{SecureRandom().nextBytes(it)} else data.copyOfRange(0,16)
@@ -153,14 +178,22 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
                     when{
                         !active->tr("Choose a separate file. Buzunar updates it daily when Android allows it.",
                             "Alegi un fișier separat. Buzunar îl actualizează zilnic în fundal, când permite Android.")
-                        settings(ctx).getBoolean("copyFailed",false)->tr("Update failed. Check file access.",
-                            "Actualizarea a eșuat. Verifică dacă aplicația are acces la fișier.")
+                        settings(ctx).getBoolean("copyFailed",false)->tr("Update failed. Check file access or set up daily backup again with a new file.",
+                            "Actualizarea a eșuat. Verifică accesul la fișier. Pentru o configurare veche, oprește și reactivează copia zilnică într-un fișier nou.")
                         last.isBlank()->tr("Daily backup is on.","Copia zilnică este activă.")
                         else->tr("Last backup · ","Ultima copie · ")+last
                     },
                     if(active)tr("Turn off daily backup","Oprește copia zilnică") else tr("Set up daily backup","Activează copia zilnică"),active){
                     if(active)execute{disableCopies(ctx);active=false}
                     else {status="";automatic=true;writing=true;export.launch("Buzunar-auto.buzunar")}
+                }
+            }
+            if(hasRecovery(ctx)){
+                BackupCard(tr("Local recovery","Copie locală de rezervă"),
+                    tr("The last protected file on this phone. Use the daily backup password.",
+                        "Pe acest telefon păstrăm o copie verificată. Folosește parola copiei zilnice."),
+                    tr("Preview local copy","Verifică copia locală")){
+                    status="";automatic=false;writing=false;uri=Uri.EMPTY
                 }
             }
             BackupCard(tr("Restore data","Restaurare date"),
@@ -185,29 +218,21 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
                     execute{
                         if(writing){
                             require(hasData)
-                            withContext(Dispatchers.IO){
+                            val saved=withContext(Dispatchers.IO){
                                 val bytes=crypt(encode(dao.archive(),tr,settings(ctx).planning()),pass,true)
                                 requireNotNull(ctx.contentResolver.openOutputStream(target,"wt")).use{it.write(bytes)}
+                                bytes
                             }
                             uri=null
                             status=tr("Backup saved.","Copie salvată.")
                             if(automatic){
-                                active=runCatching{withContext(Dispatchers.IO){enableCopies(ctx,target,pass)}}.isSuccess
+                                active=runCatching{withContext(Dispatchers.IO){enableCopies(ctx,target,pass,saved)}}.isSuccess
                                 if(!active)status=tr("File saved once. Choose another location for daily writes.","Fișier salvat o dată. Alege altă locație pentru copiile zilnice.")
                             }
                         }else{
                             preview=withContext(Dispatchers.IO){
-                                val out=ByteArrayOutputStream()
-                                requireNotNull(ctx.contentResolver.openInputStream(target)).use{stream->
-                                    val buf=ByteArray(8192)
-                                    while(true){
-                                        val count=stream.read(buf)
-                                        if(count<0)break
-                                        require(out.size()+count<=LIMIT)
-                                        out.write(buf,0,count)
-                                    }
-                                }
-                                decode(crypt(out.toByteArray(),pass,false))
+                                val bytes=if(target==Uri.EMPTY)recoveryBytes(ctx) else readCopy(ctx,target)
+                                decode(crypt(bytes,pass,false))
                             }
                         }
                     }

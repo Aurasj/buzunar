@@ -97,7 +97,20 @@ val migration23=object:androidx.room.migration.Migration(2,3){
     }
 }
 
-data class Archive(val rows:List<Entry>,val seen:List<String>,val plans:List<Plan>,val categories:List<Category>)
+@Entity
+data class Pending(@PrimaryKey val key:String,@Embedded(prefix="p_") val item:Entry)
+
+val migration34=object:androidx.room.migration.Migration(3,4){
+    override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){
+        db.execSQL("""CREATE TABLE IF NOT EXISTS Pending (
+            `key` TEXT NOT NULL PRIMARY KEY, p_id TEXT NOT NULL, p_day TEXT NOT NULL,
+            p_kind TEXT NOT NULL, p_cents INTEGER NOT NULL, p_title TEXT NOT NULL,
+            p_category TEXT NOT NULL, p_note TEXT NOT NULL, p_parent TEXT NOT NULL,
+            p_due TEXT NOT NULL, p_created INTEGER NOT NULL)""")
+    }
+}
+
+data class Archive(val rows:List<Entry>,val seen:List<String>,val plans:List<Plan>,val categories:List<Category>,val pending:List<Pending> = emptyList())
 @Dao
 interface Journal {
     @Query("SELECT * FROM Entry ORDER BY day DESC, created DESC")
@@ -121,9 +134,38 @@ interface Journal {
     @Query("DELETE FROM Plan") suspend fun clearPlans()
     @Query("DELETE FROM Category") suspend fun clearCategories()
     @Query("DELETE FROM Receipt") suspend fun clearSeen()
-    @Transaction suspend fun archive()=Archive(snapshot(),receipts(),plans(),categories())
+    @Query("SELECT * FROM Pending ORDER BY p_created, `key`") fun watchPending():Flow<List<Pending>>
+    @Query("SELECT * FROM Pending") suspend fun pending():List<Pending>
+    @Query("SELECT id FROM Receipt ORDER BY id") fun watchReceipts():Flow<List<String>>
+    @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun enqueue(item:Pending):Long
+    @Delete suspend fun dequeue(item:Pending)
+    @Query("DELETE FROM Pending") suspend fun clearPending()
+    @Transaction suspend fun archive()=Archive(snapshot(),receipts(),plans(),categories(),pending())
+    @Transaction suspend fun saveChecked(row:Entry,original:Entry?,confirmed:Boolean):WriteResult{
+        val rows=snapshot()
+        if(!rows.maySave(row,original))return WriteResult.CONFLICT
+        val changed=original==null || original.copy(note=row.note)!=row
+        if(!confirmed && changed && rows.any{it.matchesPurchase(row)})return WriteResult.DUPLICATE
+        put(row)
+        return WriteResult.SAVED
+    }
+    @Transaction suspend fun deleteChecked(row:Entry):Boolean {
+        val rows=snapshot()
+        if(row.kind=="Opening" || row !in rows || rows.any{it.parent==row.id})return false
+        remove(row)
+        return true
+    }
+    @Transaction suspend fun resolve(item:Pending,accept:Boolean):Boolean {
+        if(item !in pending())return false
+        val row=item.item
+        if(accept && saveChecked(row,null,true)!=WriteResult.SAVED)return false
+        if(row.id.startsWith("dot-"))mark(Receipt(row.id))
+        dequeue(item)
+        return true
+    }
     @Transaction suspend fun restore(data:Archive){
-        clearRows();clearSeen();clearPlans();clearCategories()
+        clearRows();clearSeen();clearPlans();clearCategories();clearPending()
+        for(item in data.pending)enqueue(item)
         for(row in data.rows)put(row)
         for(id in data.seen)mark(Receipt(id))
         for(plan in data.plans)savePlan(plan)
@@ -131,13 +173,18 @@ interface Journal {
     }
     @Transaction suspend fun postDue(today:LocalDate):Int{
         var count=0
-        for(plan in plans()){
-            if(plan.paused)continue
+        val active=plans().filter{!it.paused && it.date()<=today}
+        if(active.isEmpty())return 0
+        val rows=snapshot().toMutableList()
+        for(plan in active){
             var i=plan.step
             while(plan.date(i)<=today){
                 val day=plan.date(i).toString()
                 val row=Entry("plan-"+plan.id+"-"+day,day,plan.kind,plan.cents,plan.title,plan.category)
-                if(addOnce(row)!=-1L)count++
+                if(rows.none{it.id==row.id}){
+                    if(rows.any{it.matchesPurchase(row)})enqueue(Pending(row.id,row))
+                    else if(addOnce(row)!=-1L){rows.add(row);count++}
+                }
                 i++
             }
             if(i!=plan.step)savePlan(plan.copy(step=i))
@@ -159,7 +206,8 @@ interface Journal {
         return addOnce(row)!=-1L
     }
     @Transaction suspend fun ingest(rows:List<List<String>>):Batch {
-        val batch=parseInbox(rows,receipts().toSet(),snapshot(),LocalDate.now())
+        val batch=parseInbox(rows,receipts().toSet()+pending().map{it.key},snapshot(),LocalDate.now())
+        for(row in batch.review)enqueue(Pending(row.id,row))
         for(row in batch.entries){
             mark(Receipt(row.id))
             put(row)
@@ -167,7 +215,7 @@ interface Journal {
         return batch
     }
 }
-@Database(entities=[Entry::class, Receipt::class, Plan::class, Category::class],version=3,exportSchema=false)
+@Database(entities=[Entry::class, Receipt::class, Plan::class, Category::class, Pending::class],version=4,exportSchema=false)
 abstract class Ledger:RoomDatabase() {
     abstract fun journal():Journal
 }

@@ -10,6 +10,26 @@ import javax.net.ssl.HttpsURLConnection
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
+// Compare the exact uploaded snapshot to current phone state, even across restarts.
+internal fun syncVersion(rows:List<Entry>,plans:List<Plan>,seen:List<String>,pending:List<Pending>,budget:Budget,date:java.time.LocalDate):String {
+    val digest=java.security.MessageDigest.getInstance("SHA-256")
+    fun field(value:Any){
+        val bytes=value.toString().toByteArray(Charsets.UTF_8)
+        digest.update(bytes.size.toString().toByteArray())
+        digest.update(58.toByte())
+        digest.update(bytes)
+    }
+    field(date);field(budget)
+    rows.sortedBy{it.id}.forEach{
+        field("entry");field(it.id);field(it.kind);field(it.day);field(it.cents);field(it.title)
+        field(it.category);field(it.note);field(it.parent);field(it.due);field(it.created)
+    }
+    plans.sortedBy{it.id}.forEach{field("plan");field(it)}
+    seen.sorted().forEach{field("processed");field(it)}
+    pending.map{it.key}.sorted().forEach{field("pending");field(it)}
+    return java.util.Base64.getEncoder().encodeToString(digest.digest())
+}
+
 internal val syncLock=Mutex()
 class SyncFailure(val explanation:String):Exception()
 private fun call(token:String,path:String="",post:JSONObject?=null):JSONObject {
@@ -76,6 +96,7 @@ suspend fun syncSheet(token:String,prefs:SharedPreferences,dao:Journal,create:Bo
     val seen=snapshot.seen
     val b=prefs.planning().budget
     val today=java.time.LocalDate.now()
+    val version=syncVersion(rows,snapshot.plans,seen,snapshot.pending,b,today)
     val forecast=outlook(rows,snapshot.plans,b,today)
     val month=java.time.YearMonth.from(today)
     val current=rows.totalsThrough(month,today.dayOfMonth)
@@ -100,17 +121,19 @@ suspend fun syncSheet(token:String,prefs:SharedPreferences,dao:Journal,create:Bo
         listOf("Reserved recurring expenses before payday RON",until(forecast.scheduled)),
         listOf("Reserved loan repayments due before payday RON",until(forecast.due)),
         listOf("Available until payday after reserves RON",until(forecast.available)),
-        listOf("Suggested additional spending today RON",until(forecast.daily)),
+        listOf("Suggested additional spending today RON",until(forecast.leftToday)),
+        listOf("Recalculated daily average RON",until(forecast.daily)),
+        listOf("Possible duplicates awaiting phone review (excluded)",snapshot.pending.size.toString()),
         listOf("Income month to date RON",amount(current.income)),
         listOf("Expenses month to date RON",amount(current.expenses)),
         listOf("Net savings month to date RON",amount(current.net)),
         listOf("Income prior month same period RON",amount(previous.income)),
         listOf("Expenses prior month same period RON",amount(previous.expenses)),
         listOf("Net savings prior month same period RON",amount(previous.net)),
-        listOf("Estimate basis","Last sync only. Available / days includes today. No expected income. Weekly target is separate. Unprocessed Inbox excluded."))
+        listOf("Estimate basis","Last sync only. Use suggested additional spending for today, not the recalculated average. No expected income. Weekly target is separate. Unprocessed Inbox excluded."))
     val requests=JSONArray().put(update(101,summary)).put(update(102,details))
         .put(update(104,listOf(listOf("ID"))+seen.map{listOf(it.removePrefix("dot-"))}))
     call(token,path+":batchUpdate",obj("requests" to requests))
-    prefs.edit().putString("stamp",stamp).apply()
+    prefs.edit().putString("stamp",stamp).putString("uploadedVersion",version).apply()
     "Synced "+stamp+" · "+batch.entries.size+" imported"+if(batch.rejected.isEmpty())"" else " · Check Inbox rows "+batch.rejected.take(10).joinToString()
 }
