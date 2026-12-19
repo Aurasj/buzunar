@@ -18,12 +18,12 @@ try {
     foreach ($item in @($java,$signer,$adb,"$keys\buzunar.p12","$keys\pass.dpapi")) {
         if (!(Test-Path -LiteralPath $item)) { throw "Missing $item" }
     }
-    $tasks = @('--build-cache','--console=plain',':app:testReleaseUnitTest',':app:assembleRelease')
+    $tasks = @('-PusbBuild=true','--build-cache','--console=plain',':app:testReleaseUnitTest',':app:assembleRelease')
     if ($Offline) { $tasks += '--offline' }
     & .\gradlew.bat @tasks
     Assert-BuzunarExit 'Build or tests'
-    $source = "$PSScriptRoot\app\build\outputs\apk\release\app-release-unsigned.apk"
-    $target = "$PSScriptRoot\app\build\outputs\apk\release\Buzunar.apk"
+    $source = "$PSScriptRoot\app\build\usb\outputs\apk\release\app-release-unsigned.apk"
+    $target = "$PSScriptRoot\app\build\usb\outputs\apk\release\Buzunar.apk"
     $password = Get-Content -LiteralPath "$keys\pass.dpapi" | ConvertTo-SecureString
     try {
         $env:BUZUNAR_LOCAL_PASS = [Net.NetworkCredential]::new('',$password).Password

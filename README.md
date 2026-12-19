@@ -20,7 +20,7 @@ On the configured signing PC, the following commands use the existing Buzunar PK
 .\deploy.ps1 -Offline
 ```
 
-The script verifies the signature, updates one authorized USB device with adb install -r and launches the app. It never uninstalls an existing app. Use -Serial to choose one specific device. Offline builds require all dependencies to be cached. Signed output is app/build/outputs/apk/release/Buzunar.apk. Increment versionCode before distributing a new release.
+The script verifies the signature, updates one authorized USB device with adb install -r and launches the app. It never uninstalls an existing app. Use -Serial to choose one specific device. Offline builds require all dependencies to be cached. Signed output is app/build/usb/outputs/apk/release/Buzunar.apk. Increment versionCode before distributing a new release.
 
 ## Google Sheets and Dot
 
