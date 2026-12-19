@@ -1,6 +1,7 @@
 package ro.buzunar
 
 import android.os.Bundle
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.foundation.*
@@ -28,7 +29,7 @@ class MainActivity: ComponentActivity(){
     companion object {
         @Volatile private var database:Ledger? = null
         private fun journal(ctx:android.content.Context):Journal = synchronized(this) {
-            val db=database ?: Room.databaseBuilder(ctx.applicationContext,Ledger::class.java,"buzunar.db").build().also{database=it}
+            val db=database ?: Room.databaseBuilder(ctx.applicationContext,Ledger::class.java,"buzunar.db").addMigrations(migration12).build().also{database=it}
             db.journal()
         }
     }
@@ -43,6 +44,7 @@ class MainActivity: ComponentActivity(){
         }
     }
 }
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun App(dao:Journal){
     val entries by remember { dao.watch() }.collectAsState(initial=null)
     val all=entries?:return
@@ -60,6 +62,7 @@ class MainActivity: ComponentActivity(){
     var parent by rememberSaveable {mutableStateOf("")}
     var back by rememberSaveable {mutableStateOf("Home")}
     val opening=all.find{it.kind=="Opening"}
+    val cloud=rememberCloud(dao,opening!=null)
     fun open(row:Entry?=null,loan:String=""){
         back=page;edit=row?.id?:"";parent=loan;page="Form"
     }
@@ -78,7 +81,9 @@ class MainActivity: ComponentActivity(){
             if(opening!=null&&page!="Form") IconButton({hide=!hide}){Icon(if(hide)Icons.Default.VisibilityOff else Icons.Default.Visibility,"Toggle amounts")}
         }
         key(page,opening==null){
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
+        val refresh=page=="Home" && cloud.linked && opening!=null
+        val content:@Composable ()->Unit={
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
             if(opening==null||page=="Form"){
                 Editor(all.find{it.id==edit},all,parent,opening==null,{row->
                     scope.launch {
@@ -125,6 +130,7 @@ class MainActivity: ComponentActivity(){
                             Box(Modifier.weight(1f)){T("Recent transactions",18)}
                             TextButton({page="History"}){Text("View all")}
                         }
+                        if(cloud.status.isNotBlank()) Text(cloud.status,fontSize=13.sp)
                         Transactions(rows.take(5),::cash){open(it)}
                     }
                     "History"->History(m,rows,::cash){open(it)}
@@ -141,6 +147,7 @@ class MainActivity: ComponentActivity(){
                     }
                     "Settings"->{
                         T("Settings")
+                        CloudSettings(cloud)
                         Tile("Starting balance",opening.day,cash(opening.cents),"Salary"){open(opening)}
                         Tile("Loans","Manage repayments","","Loan"){page="Loans"}
                         T("Display currency")
@@ -154,11 +161,14 @@ class MainActivity: ComponentActivity(){
                                 prefs.edit().putString("rate",rate).apply()
                             } else android.widget.Toast.makeText(ctx,"Invalid rate",0).show()
                         }
-                        Text("Buzunar 0.1.1 · Stored only on this device")
+                        Text("Buzunar 0.2.0")
                     }
                 }
             }
         }}
+        if(refresh) PullToRefreshBox(isRefreshing=cloud.busy,onRefresh={cloud.ask()},modifier=Modifier.weight(1f)){content()}
+        else Box(Modifier.weight(1f)){content()}
+        }
         if(opening!=null&&page!="Form")Nav(page){if(it=="+")open() else page=it}
     }
 }

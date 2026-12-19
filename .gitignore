@@ -7,3 +7,7 @@ local.properties
 *.apk
 *.json
 .env
+
+.kotlin/
+*.p12
+*.dpapi

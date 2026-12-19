@@ -1,1 +1,31 @@
 # Buzunar
+
+Android 8+ personal ledger built with Kotlin, Room and Jetpack Compose. Enter amounts in RON. EUR is an optional display conversion. The local database works without a Google account.
+
+## Windows development
+
+Use JDK 21, the included Gradle 8.9 wrapper, Android SDK Platform 35, Build Tools 34.0.0, and Platform Tools. Set JAVA_HOME and ANDROID_HOME. Run from the repository root in PowerShell.
+
+```powershell
+.\gradlew.bat :app:testReleaseUnitTest :app:assembleRelease
+```
+
+This produces an unsigned release. The GitHub Actions workflow runs manually and produces the same unsigned format.
+
+On the configured signing PC, the following commands use the existing Buzunar PKCS12 and Windows user-protected password under %LOCALAPPDATA%\Buzunar\Signing. Never commit signing files. Keep a separate secure backup accessible independently of this Windows profile.
+
+```powershell
+.\deploy.ps1 -BuildOnly
+.\deploy.ps1
+.\deploy.ps1 -Offline
+```
+
+The script verifies the signature, updates one authorized USB device with adb install -r and launches the app. It never uninstalls an existing app. Use -Serial to choose one specific device. Offline builds require all dependencies to be cached. Signed output is app/build/outputs/apk/release/Buzunar.apk. Increment versionCode before distributing a new release.
+
+## Google Sheets and Dot
+
+Enable Sheets API and register an Android OAuth client for ro.buzunar and the signing certificate SHA-1. Add your Google account to the testing audience. In Settings choose Connect Google Sheets. The app creates a spreadsheet called Buzunar with the drive.file scope. No server, API key or client secret is needed in this repository.
+
+The phone is the source of truth. When connected, sync runs at app launch, when pulling down on Home or tapping Sync now. Inbox is append-only. The app validates entries and stores imported IDs in Room so repeat refreshes do not recreate deleted entries. Summary, Ledger and Processed are generated on the next sync. Never edit these three tabs manually. See [Dot instructions](DOT.md).
+
+This sync is for one phone. Reinstalling the app does not restore a previous spreadsheet. Pausing sync does not delete cloud data or revoke Google permissions. Review Google account access separately. Start with fictional entries and verify the round trip before relying on it.

@@ -58,6 +58,15 @@ fun List<Entry>.validRepayment(loan:Entry, day:String, amount:Long, editingId:St
     return day >= loan.day && amount > 0 && amount <= loan.cents - paid
 }
 
+@Entity
+data class Receipt(@PrimaryKey val id:String)
+
+val migration12=object:androidx.room.migration.Migration(1,2){
+    override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){
+        db.execSQL("CREATE TABLE IF NOT EXISTS Receipt (id TEXT NOT NULL PRIMARY KEY)")
+    }
+}
+
 @Dao
 interface Journal {
     @Query("SELECT * FROM Entry ORDER BY day DESC, created DESC")
@@ -65,8 +74,19 @@ interface Journal {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(row:Entry)
     @Delete suspend fun remove(row:Entry)
+    @Query("SELECT * FROM Entry ORDER BY day, created") suspend fun snapshot():List<Entry>
+    @Query("SELECT id FROM Receipt") suspend fun receipts():List<String>
+    @Insert suspend fun mark(receipt:Receipt)
+    @Transaction suspend fun ingest(rows:List<List<String>>):Batch {
+        val batch=parseInbox(rows,receipts().toSet(),snapshot(),LocalDate.now())
+        for(row in batch.entries){
+            mark(Receipt(row.id))
+            put(row)
+        }
+        return batch
+    }
 }
-@Database(entities=[Entry::class],version=1,exportSchema=false)
+@Database(entities=[Entry::class, Receipt::class],version=2,exportSchema=false)
 abstract class Ledger:RoomDatabase() {
     abstract fun journal():Journal
 }
