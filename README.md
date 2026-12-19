@@ -32,7 +32,7 @@ This sync is for one phone. Reinstalling the app does not restore a previous spr
 
 ## Backup and scheduling
 
-A password-protected .buzunar file includes ledger rows, loan links, imported Dot IDs, category presets, schedules, language and the manual EUR rate. Use Settings to export it to a document provider or restore it on a fresh install after choosing language. The password cannot be recovered. The current reader accepts files up to 16 MiB. Verify an export with the preview before relying on it. Restoring replaces local records and pauses Sheets sync and daily copies. Biometrics, Google authorization and notification permission are device-specific.
+A password-protected .buzunar file includes ledger rows, loan links, imported Dot IDs, category presets, schedules, language, the manual EUR rate, weekly budget, payday and favorites. Use Settings to export it to a document provider or restore it on a fresh install after choosing language. The password cannot be recovered. The current reader accepts files up to 16 MiB. Verify an export with the preview before relying on it. Restoring replaces local records and pauses Sheets sync and daily copies. Biometrics, Google authorization and notification permission are device-specific.
 
 Optional daily copies update a single separate file. The provider must allow a persistent write grant. Keep independent dated exports too. A device-bound Android Keystore key protects the locally stored daily-copy password. A lost phone or a reinstall still requires the original password to open the portable file.
 
@@ -43,3 +43,10 @@ Home hides balances and totals. Stats masks income, expenses and net savings by 
 Record repayments against the original loan. Lending increases the amount owed to you. Borrowing increases the amount you owe. Rent goes under expenses and can be scheduled as a recurring payment.
 
 Pending device checks for 0.4.0: upgrade from 0.2.0 without data loss, lock and file picker return, manual and daily backup recovery, repeated sync, month end and leap dates, permission denial, widget privacy and quick entry.
+
+
+## Planning
+
+Settings → Budget & payday accepts a weekly target in the display currency and a payday from 1 to 31. Clear either field to disable it. Weeks run Monday through Sunday and count expenses only. The red part of the bar is spending above the target. Payday starts a new cycle, capped to the last day in shorter months. Record the salary separately. The app subtracts unpaid loans due before payday (including overdue loans) and scheduled expenses up to but excluding payday. The remaining balance divided by the days including today is a guide, recalculated after each entry. Unknown expenses and loans without a due date are excluded.
+
+Star an expense or income and save it. Tap its Home shortcut once to post a new transaction for today. Undo is available briefly after deletion or quick entry. Remove shortcuts from Settings. Stats → Compare months compares the selected month to an earlier month, using a matching cutoff for the current month.

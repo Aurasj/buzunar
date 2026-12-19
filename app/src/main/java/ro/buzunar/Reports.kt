@@ -132,6 +132,11 @@ import androidx.compose.ui.text.style.TextOverflow
         Metric(tr("Income","Venituri"),money(inc),green),
         Metric(if(!visible)tr("Net savings","Economii nete") else if(inc>=out)tr("Net savings","Economii") else tr("Deficit","Deficit"),money(inc-out),if(!visible)Color.White else if(inc>=out)green else red)
     )
+    var compare by rememberSaveable{mutableStateOf(false)}
+    OutlinedButton({compare=!compare},Modifier.fillMaxWidth(),shape=round){
+        Text(if(compare)tr("Close comparison","Închide comparația") else tr("Compare months","Compară lunile"))
+    }
+    if(compare)CompareMonths(m,all,money)
     if(groups.isNotEmpty()){
         T(tr("Where your money went","Pe ce ai cheltuit"),19)
         groups.take(if(expanded)groups.size else 3).forEach{(cat,v)->

@@ -144,6 +144,20 @@ interface Journal {
         }
         return count
     }
+    @Transaction suspend fun undoFavorite(row:Entry):Boolean {
+        if(snapshot().none{it==row})return false
+        remove(row)
+        return true
+    }
+    @Transaction suspend fun undoRemoval(row:Entry):Boolean {
+        val rows=snapshot()
+        if(row.parent.isNotEmpty()){
+            val loan=rows.find{it.id==row.parent}?:return false
+            if(loan.kind!=(if(row.kind=="Received")"Lent" else "Borrowed") ||
+                !rows.validRepayment(loan,row.day,row.cents,null))return false
+        }
+        return addOnce(row)!=-1L
+    }
     @Transaction suspend fun ingest(rows:List<List<String>>):Batch {
         val batch=parseInbox(rows,receipts().toSet(),snapshot(),LocalDate.now())
         for(row in batch.entries){

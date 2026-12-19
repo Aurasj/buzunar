@@ -20,6 +20,7 @@ class Cloud {
     var linked by mutableStateOf(false)
     var status by mutableStateOf("")
     var consent by mutableStateOf(false)
+    var refresh:()->Unit={}
     var ask:()->Unit={}
 }
 
@@ -70,12 +71,13 @@ class Cloud {
             }catch(e:Exception){fail(e)}
         }.addOnFailureListener{fail(it)}
     }
+    cloud.refresh={authorize(false)}
     cloud.ask={authorize(true)}
     LaunchedEffect(ready){if(ready && cloud.linked)authorize(false)}
     if(showConsent && cloud.consent)AlertDialog(
         onDismissRequest={cloud.consent=false},
         title={Text(tr("Connect Google Sheets?","Conectezi Google Sheets?"))},
-        text={Text(tr("Your balance, transactions, loans and notes will be sent to a Buzunar spreadsheet in the selected Google Drive. Apps with Drive access, including Dot, may read it. New Inbox rows are imported at launch or on refresh. Only edit Inbox in Sheets.","Soldul, tranzacțiile, împrumuturile și notițele vor fi salvate în fișierul Buzunar din Google Drive. Aplicațiile cu acces la Drive, inclusiv Dot, îl pot citi. La pornire sau actualizare importăm rândurile noi din Inbox. În Sheets modifică doar Inbox."))},
+        text={Text(tr("Your balance, transactions, loans, budget, payday estimates and notes will be sent to a Buzunar spreadsheet in the selected Google Drive. Apps with Drive access, including Dot, may read it. New Inbox rows are imported at launch or on refresh. Only edit Inbox in Sheets.","Soldul, tranzacțiile, împrumuturile, bugetul, estimările până la salariu și notițele vor fi salvate în fișierul Buzunar din Google Drive. Aplicațiile cu acces la Drive, inclusiv Dot, îl pot citi. La pornire sau actualizare importăm rândurile noi din Inbox. În Sheets modifică doar Inbox."))},
         confirmButton={TextButton({cloud.consent=false;authorize(true)}){Text(tr("Continue","Continuă"))}},
         dismissButton={TextButton({cloud.consent=false}){Text(tr("Cancel","Anulează"))}}
     )

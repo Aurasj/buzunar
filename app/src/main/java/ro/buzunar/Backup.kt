@@ -23,15 +23,16 @@ import javax.crypto.*
 import javax.crypto.spec.*
 
 private const val LIMIT=16*1024*1024
-internal fun encode(a:Archive,tr:Display):ByteArray {
+internal fun encode(a:Archive,tr:Display,planning:Planning):ByteArray {
     val data=JSONObject().put("version",1).put("ro",tr.ro).put("rate",tr.rate)
+        .put("planning",planning.json())
         .put("entries",JSONArray(a.rows.map{e->listOf(e.id,e.day,e.kind,e.cents,e.title,e.category,e.note,e.parent,e.due,e.created)}))
         .put("receipts",JSONArray(a.seen))
         .put("plans",JSONArray(a.plans.map{p->listOf(p.id,p.title,p.category,p.kind,p.cents,p.start,p.frequency,p.step,p.paused)}))
         .put("categories",JSONArray(a.categories.map{c->listOf(c.name,c.kind,c.icon,c.color)}))
     return data.toString().toByteArray().also{require(it.size<=LIMIT-64)}
 }
-private fun decode(bytes:ByteArray):Pair<Archive,Display>{
+private fun decode(bytes:ByteArray):Triple<Archive,Display,Planning>{
     val obj=JSONObject(String(bytes,Charsets.UTF_8))
     require(obj.getInt("version")==1)
     val d=Display(obj.getBoolean("ro"),obj.getString("rate"))
@@ -77,7 +78,7 @@ private fun decode(bytes:ByteArray):Pair<Archive,Display>{
         }
     }
     require(plans.distinctBy{it.id}.size==plans.size&&categories.distinctBy{it.name}.size==categories.size)
-    return Archive(entries,receipts,plans,categories) to d
+    return Triple(Archive(entries,receipts,plans,categories),d,obj.optJSONObject("planning")?.let{readPlanning(it)}?:Planning())
 }
 internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
     val salt=if(write)ByteArray(16).also{SecureRandom().nextBytes(it)} else data.copyOfRange(0,16)
@@ -106,14 +107,14 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
     }
 }
 
-@Composable fun Backup(dao:Journal,cloud:Cloud,hasData:Boolean,applyDisplay:(Display)->Unit){
+@Composable fun Backup(dao:Journal,cloud:Cloud,hasData:Boolean,applyDisplay:(Display)->Unit,applyPlan:(Planning)->Unit){
     val ctx=LocalContext.current
     val tr=LocalDisplay.current
     val scope=rememberCoroutineScope()
     var password by remember{mutableStateOf("")}
     var check by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
-    var preview by remember{mutableStateOf<Pair<Archive,Display>?>(null)}
+    var preview by remember{mutableStateOf<Triple<Archive,Display,Planning>?>(null)}
     var status by remember{mutableStateOf("")}
     var automatic by rememberSaveable{mutableStateOf(false)}
     var active by remember{mutableStateOf(settings(ctx).contains("autoUri"))}
@@ -185,7 +186,7 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
                         if(writing){
                             require(hasData)
                             withContext(Dispatchers.IO){
-                                val bytes=crypt(encode(dao.archive(),tr),pass,true)
+                                val bytes=crypt(encode(dao.archive(),tr,settings(ctx).planning()),pass,true)
                                 requireNotNull(ctx.contentResolver.openOutputStream(target,"wt")).use{it.write(bytes)}
                             }
                             uri=null
@@ -214,7 +215,7 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
             TextButton({uri=null;check="";password=""}){Text(tr("Cancel","Anulează"))}
         }
     }else CircularProgressIndicator()
-    preview?.let{(a,d)->
+    preview?.let{(a,d,p)->
         AlertDialog(onDismissRequest={preview=null},title={Text(tr("Replace local data?","Înlocuiești datele locale?"))},
             text={Text(tr("Transactions","Tranzacții")+" · "+(a.rows.size-1)+"\n"+
                 tr("Schedules","Recurențe")+" · "+a.plans.size+"\n"+
@@ -230,6 +231,7 @@ internal fun crypt(data:ByteArray,pass:String,write:Boolean):ByteArray{
                         cloud.status=""
                         dao.restore(a)
                     }
+                    applyPlan(p)
                     applyDisplay(d)
                     uri=null
                     status=d("Restored.","Restaurare finalizată.")

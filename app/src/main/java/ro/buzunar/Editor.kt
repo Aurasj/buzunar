@@ -34,7 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 
-@Composable fun Editor(old:Entry?,all:List<Entry>,parent:String,setup:Boolean,save:(Entry)->Unit,delete:(Entry)->Unit){
+@Composable fun Editor(old:Entry?,all:List<Entry>,parent:String,setup:Boolean,favorites:List<Favorite>,save:(Entry,Boolean)->Unit,delete:(Entry)->Unit){
     val tr=LocalDisplay.current
     val focus=remember{FocusRequester()}
     val focusManager=LocalFocusManager.current
@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
         parent=="new"->"Lent"
         else->"Expense"
     })}
+    var star by rememberSaveable{mutableStateOf(old?.favorite()?.let{it in favorites}==true)}
     val lending=kind=="Lent"||kind=="Borrowed"
     var useEur by rememberSaveable{mutableStateOf(old==null && tr.rate.isNotEmpty())}
     var details by rememberSaveable{mutableStateOf(old!=null)}
@@ -77,7 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
             focusManager.clearFocus()
             val category=when{start->"Opening";loan!=null||lending->"Loan";else->cat.trim().ifBlank{"Other"}}
             save(Entry(old?.id?:if(start)"opening" else UUID.randomUUID().toString(),day,kind,n,
-                loan?.title?:title.trim().ifBlank{category},category,note,loan?.id?:"",if(lending)due else "",old?.created?:System.currentTimeMillis()))
+                loan?.title?:title.trim().ifBlank{category},category,note,loan?.id?:"",if(lending)due else "",old?.created?:System.currentTimeMillis()),star)
         }
     }
     Column(Modifier.fillMaxSize()){
@@ -131,6 +132,14 @@ import androidx.compose.ui.text.style.TextOverflow
                     Field(tr("Custom category","Categorie nouă"),cat){cat=it}
                 }
             }
+            if(!start && loan==null && !lending){
+                Row(Modifier.fillMaxWidth().clip(round).clickable{star=!star}.padding(vertical=10.dp),
+                    verticalAlignment=Alignment.CenterVertically){
+                    Icon(if(star)Icons.Default.Star else Icons.Default.StarBorder,null,tint=if(star)green else Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if(star)tr("Favorite · one tap on Home","Favorită · o apăsare pe Acasă") else tr("Save as favorite","Salvează la favorite"))
+                }
+            }
             if(!start)TextButton({details=!details}){
                 Text(if(details)tr("Less","Mai puțin") else tr("Details · date, note","Detalii · dată, notiță"))
             }
@@ -142,7 +151,7 @@ import androidx.compose.ui.text.style.TextOverflow
             }
             if(old!=null&&!start&&payments.isEmpty()){
                 TextButton({confirm=true}){T(tr("Delete transaction","Șterge tranzacția"),15,red)}
-                if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(tr("Delete permanently?","Ștergi definitiv?"))},
+                if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(tr("Delete transaction?","Ștergi tranzacția?"))},
                     confirmButton={TextButton({confirm=false;delete(old)}){Text(tr("Delete","Șterge"))}},
                     dismissButton={TextButton({confirm=false}){Text(tr("Cancel","Anulează"))}})
             }

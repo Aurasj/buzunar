@@ -129,6 +129,21 @@ class MainActivity: FragmentActivity(){
     val all=entries?:return
     val activity=LocalContext.current as MainActivity
     val scope=activity.lifecycleScope
+    val prefs=settings(activity)
+    var planning by remember{mutableStateOf(prefs.planning())}
+    val plans by remember{dao.observePlans()}.collectAsState(initial=emptyList())
+    val forecast=remember(all,plans,planning.budget,activity.today){outlook(all,plans,planning.budget,activity.today)}
+    fun updatePlan(p:Planning){planning=p;prefs.storePlanning(p)}
+    val undo=remember{SnackbarHostState()}
+    val uiScope=rememberCoroutineScope()
+    fun offerUndo(message:String,action:suspend ()->Boolean){
+        undo.currentSnackbarData?.dismiss()
+        uiScope.launch{
+            if(undo.showSnackbar(message,tr("Undo","Anulează"),duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed){
+                if(!action())undo.showSnackbar(tr("This transaction has changed.","Tranzacția a fost modificată."))
+            }
+        }
+    }
     val custom by remember{dao.observeCategories()}.collectAsState(initial=emptyList())
     LaunchedEffect(all,tr,activity.today){refreshWidgets(activity)}
     CompositionLocalProvider(LocalCategories provides custom.associateBy{it.name}){
@@ -161,8 +176,8 @@ class MainActivity: FragmentActivity(){
         if(hide)return "••••"
         return tr.amount(n)
     }
-    val subPage=page in listOf("Backup","Categories","Plans","Alerts")
-    fun leave(){page=when{page=="Form"->back;subPage&&opening!=null->"Settings";else->"Home"}}
+    val subPage=page in listOf("Backup","Categories","Plans","Alerts","Budget")
+    fun leave(){page=when{page=="Form"->back;page=="Budget"->back;subPage&&opening!=null->"Settings";else->"Home"}}
     BackHandler(page!="Home"){leave()}
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
     Column(Modifier.safeDrawingPadding().imePadding().widthIn(max=660.dp).fillMaxSize().padding(horizontal=14.dp)){
@@ -190,20 +205,30 @@ class MainActivity: FragmentActivity(){
             if(subPage){
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     when(page){
-                        "Backup"->Backup(dao,cloud,opening!=null,applyDisplay)
+                        "Backup"->Backup(dao,cloud,opening!=null,applyDisplay,{undo.currentSnackbarData?.dismiss();updatePlan(it)})
+                        "Budget"->BudgetSettings(planning){
+                            updatePlan(it)
+                            page=back
+                            if(cloud.linked && !cloud.busy)cloud.refresh()
+                        }
                         "Categories"->Categories(dao)
                         "Plans"->Plans(dao,tr::amount)
                         "Alerts"->BackgroundSettings()
                     }
                 }
             }else if(opening==null||page=="Form"){
-                Editor(all.find{it.id==edit},all,parent,opening==null,{row->
+                Editor(all.find{it.id==edit},all,parent,opening==null,planning.favorites,{row,star->
+                    val old=all.find{it.id==row.id}?.favorite()
                     scope.launch {
                         dao.put(row)
+                        val list=planning.favorites.filterNot{it==old}
+                        val next=if(star && row.kind in listOf("Expense","Income"))(list+row.favorite()).distinct() else list
+                        if(next!=planning.favorites)updatePlan(planning.copy(favorites=next))
                         if(opening!=null && row.kind!="Opening") period=row.day.take(7)
                         page=if(opening==null)"Home" else back
                     }
-                },{row->scope.launch{dao.remove(row);page=back}})
+                },{row->scope.launch{dao.remove(row);page=back
+                    offerUndo(tr("Transaction deleted","Tranzacție ștearsă")){dao.undoRemoval(row)}}})
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
                 if(page in listOf("History","Stats","Home")){
@@ -230,6 +255,27 @@ class MainActivity: FragmentActivity(){
                             Metric(tr("Owed to you","Ai de recuperat"),cash(all.outstanding("Lent",m)),green),
                             Metric(tr("You owe","Ai de restituit"),cash(all.outstanding("Borrowed",m)),red)
                         ){page="Loans"}
+                        if(m==YearMonth.from(activity.today)){
+                            SpendingCard(planning.budget,forecast,hide){back=page;page="Budget"}
+                        }
+                        if(planning.favorites.isNotEmpty()){
+                            T(tr("Favorites","Favorite"),17)
+                            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                planning.favorites.forEach{f->
+                                    val title=if(f.title==f.category)tr.label(f.category) else f.title
+                                    AssistChip(onClick={
+                                        val row=f.transaction(LocalDate.now())
+                                        scope.launch{
+                                            dao.put(row)
+                                            offerUndo(tr("Added · ","Adăugat · ")+title){
+                                                dao.undoFavorite(row)
+                                            }
+                                        }
+                                    },label={Text(title+" · "+tr.amount(if(f.kind=="Expense")-f.cents else f.cents))},
+                                        leadingIcon={Icon(Icons.Default.Star,null,tint=green)})
+                                }
+                            }
+                        }
                         T(tr("Today’s transactions","Tranzacții de azi"),18)
                         if(cloud.status.isNotBlank()) Text(tr.syncText(cloud.status),fontSize=13.sp,color=Color.LightGray)
                         val daily=remember(all,activity.today){all.onDay(activity.today)}
@@ -250,6 +296,16 @@ class MainActivity: FragmentActivity(){
                     }
                     "Settings"->{
                         T(tr("Settings","Setări"))
+                        Tile(tr("Budget & payday","Buget și salariu"),tr("Weekly target and daily allowance","Limită săptămânală și disponibil zilnic"),"","Salary"){back=page;page="Budget"}
+                        if(planning.favorites.isNotEmpty()){
+                            T(tr("Favorites","Favorite"),17)
+                            planning.favorites.forEach{f->
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Box(Modifier.weight(1f)){Text((if(f.title==f.category)tr.label(f.category) else f.title)+" · "+tr.amount(if(f.kind=="Expense")-f.cents else f.cents))}
+                                    TextButton({updatePlan(planning.copy(favorites=planning.favorites-f))}){Text(tr("Remove","Elimină"))}
+                                }
+                            }
+                        }
                         Tile(tr("Backup & restore","Copie și restaurare"),tr("Encrypted file","Fișier criptat"),"","Bills"){page="Backup"}
                         Tile(tr("Recurring","Recurente"),tr("Automatic entries","Înregistrări automate"),"","Salary"){page="Plans"}
                         Tile(tr("Categories","Categorii"),tr("Icons and colors","Pictograme și culori"),"","Groceries"){page="Categories"}
@@ -259,7 +315,7 @@ class MainActivity: FragmentActivity(){
                         Tile(tr("Starting balance","Sold inițial"),tr.date(opening.day),cash(opening.cents),"Salary"){open(opening)}
                         Tile(tr("Loans","Împrumuturi"),tr("Manage repayments","Gestionează rambursările"),"","Loan"){page="Loans"}
                         CloudSettings(cloud)
-                        Text("Buzunar 0.4.4")
+                        Text("Buzunar 0.5.0")
                     }
                 }
             }
@@ -267,6 +323,7 @@ class MainActivity: FragmentActivity(){
         if(refresh) PullToRefreshBox(isRefreshing=cloud.busy,onRefresh={cloud.ask()},modifier=Modifier.weight(1f)){content()}
         else Box(Modifier.weight(1f)){content()}
         }
+        SnackbarHost(undo)
         if(opening!=null&&page!="Form")Nav(page){if(it=="+")open() else page=it}
     }
 }

@@ -71,15 +71,43 @@ suspend fun syncSheet(token:String,prefs:SharedPreferences,dao:Journal,create:Bo
     if(line(0)!=inboxHeader)throw SyncFailure("Check Inbox column names.")
     val batch=dao.ingest((1 until values.length()).map{line(it)})
     prefs.edit().putInt("lastImported",batch.entries.size).apply()
-    val rows=dao.snapshot()
-    val seen=dao.receipts()
+    val snapshot=dao.archive()
+    val rows=snapshot.rows
+    val seen=snapshot.seen
+    val b=prefs.planning().budget
+    val today=java.time.LocalDate.now()
+    val forecast=outlook(rows,snapshot.plans,b,today)
+    val month=java.time.YearMonth.from(today)
+    val current=rows.totalsThrough(month,today.dayOfMonth)
+    val previous=rows.totalsThrough(month.minusMonths(1),today.dayOfMonth)
+    fun until(n:Long)=if(forecast.payday==null)"Not configured" else amount(n)
+    fun weekly(n:Long)=if(b.weekly<=0)"Not configured" else amount(n)
     val details=listOf(ledgerHeader)+rows.map{e->listOf(e.id,e.day,e.kind,amount(e.cents),e.category,e.title,e.note,e.parent,e.due,amount(e.delta))}
     val stamp=LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
     val summary=listOf(listOf("Metric","Value"),listOf("Last sync (phone)",stamp),
         listOf("Balance RON",amount(rows.sumOf{it.delta})),
         listOf("Owed to you RON",amount(rows.total("Lent")-rows.total("Received"))),
         listOf("You owe RON",amount(rows.total("Borrowed")-rows.total("Paid"))),
-        listOf("Rejected Inbox rows",batch.rejected.joinToString().ifEmpty{"None"}))
+        listOf("Rejected Inbox rows",batch.rejected.joinToString().ifEmpty{"None"}),
+        listOf("As of phone date",today.toString()),
+        listOf("Spent today RON",amount(forecast.todaySpent)),
+        listOf("Week starting Monday",forecast.monday.toString()),
+        listOf("Weekly target RON (advisory)",weekly(b.weekly)),
+        listOf("Spent this week RON",amount(forecast.weeklySpent)),
+        listOf("Weekly remaining RON (negative = over target)",weekly(b.weekly-forecast.weeklySpent)),
+        listOf("Next payday (excluded)",forecast.payday?.toString()?:"Not configured"),
+        listOf("Days including today",if(forecast.payday==null)"Not configured" else forecast.days.toString()),
+        listOf("Reserved recurring expenses before payday RON",until(forecast.scheduled)),
+        listOf("Reserved loan repayments due before payday RON",until(forecast.due)),
+        listOf("Available until payday after reserves RON",until(forecast.available)),
+        listOf("Suggested additional spending today RON",until(forecast.daily)),
+        listOf("Income month to date RON",amount(current.income)),
+        listOf("Expenses month to date RON",amount(current.expenses)),
+        listOf("Net savings month to date RON",amount(current.net)),
+        listOf("Income prior month same period RON",amount(previous.income)),
+        listOf("Expenses prior month same period RON",amount(previous.expenses)),
+        listOf("Net savings prior month same period RON",amount(previous.net)),
+        listOf("Estimate basis","Last sync only. Available / days includes today. No expected income. Weekly target is separate. Unprocessed Inbox excluded."))
     val requests=JSONArray().put(update(101,summary)).put(update(102,details))
         .put(update(104,listOf(listOf("ID"))+seen.map{listOf(it.removePrefix("dot-"))}))
     call(token,path+":batchUpdate",obj("requests" to requests))

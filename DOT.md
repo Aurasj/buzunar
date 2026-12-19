@@ -23,3 +23,8 @@ Lent înseamnă bani dați împrumut, Borrowed bani luați împrumut, Received b
 ## Întrebări despre bani
 
 Citește întotdeauna din nou foile. Pentru sold și datorii consultă Summary și precizează momentul ultimei sincronizări. Pentru rapoarte folosește Ledger. Adună doar Income pentru venituri și Expense pentru cheltuieli. Opening este soldul inițial. ChangeRON este variația semnată a soldului. Nu aduna Inbox peste Ledger. Menționează separat ID-urile Inbox care nu apar încă în Processed. Dacă Summary raportează rânduri respinse, indică numerele lor. Nu spune că datele sunt la zi dacă pe telefon pot exista modificări nesincronizate. Corecturile și ștergerile se fac în aplicație.
+
+
+## Buget și salariu
+
+Pentru „Îmi permit X lei azi?”, verifică data sincronizării și tranzacțiile încă neprocesate. Compară X cu suma zilnică orientativă, cu disponibilul până la salariu și separat cu restul bugetului săptămânal. Prezintă ce rămâne după achiziție. Nu scădea din nou plățile rezervate. Bugetul săptămânal poate fi depășit. Estimarea nu include cheltuieli neînregistrate sau împrumuturi fără scadență. Dacă perioada sau datele nu sunt actuale, cere o sincronizare. Dacă ziua salariului lipsește, indică Setări → Buget și salariu. Nu înregistra o cheltuială pentru o întrebare ipotetică.

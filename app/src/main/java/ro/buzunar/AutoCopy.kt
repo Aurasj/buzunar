@@ -55,7 +55,7 @@ suspend fun dailyCopy(ctx:Context,dao:Journal)=copyLock.withLock{
         val pass=String(c.doFinal(stored,12,stored.size-12),Charsets.UTF_8)
         val data=dao.archive()
         require(data.rows.any{it.kind=="Opening"})
-        val bytes=crypt(encode(data,display(ctx)),pass,true)
+        val bytes=crypt(encode(data,display(ctx),settings(ctx).planning()),pass,true)
         requireNotNull(ctx.contentResolver.openOutputStream(Uri.parse(uri),"wt")).use{it.write(bytes)}
         prefs.edit().putString("autoDay",day).remove("copyFailed").apply()
     }catch(e:kotlinx.coroutines.CancellationException){throw e}
