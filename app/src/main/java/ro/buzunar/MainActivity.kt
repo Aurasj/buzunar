@@ -51,12 +51,27 @@ class MainActivity: ComponentActivity(){
     val ctx=LocalContext.current
     val prefs=remember{ctx.getSharedPreferences("settings",0)}
     val scope=rememberCoroutineScope()
-    var rate by remember { mutableStateOf(prefs.getString("rate","")?:"") }
+    var tr by remember { mutableStateOf(Display(prefs.getString("language", "ro")=="ro",prefs.getString("rate","").orEmpty())) }
+    var welcome by remember { mutableStateOf(!prefs.contains("language")) }
+    fun applyDisplay(next:Display){
+        prefs.edit().putString("language",if(next.ro)"ro" else "en").putString("rate",next.rate).apply()
+        tr=next
+        welcome=false
+    }
+    CompositionLocalProvider(LocalDisplay provides tr){
+    if(welcome){
+        Column(Modifier.safeDrawingPadding().imePadding().widthIn(max=620.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement=Arrangement.spacedBy(14.dp)){
+            Icon(painterResource(R.drawable.pocket),null,Modifier.size(54.dp),tint=Color.Unspecified)
+            Preferences(tr,true,::applyDisplay)
+        }
+        return@CompositionLocalProvider
+    }
     var hide by rememberSaveable {mutableStateOf(false)}
     var page by rememberSaveable {mutableStateOf("Home")}
     var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     val m=YearMonth.parse(period)
-    val month=all.month(m)
+    val month=remember(all,m){all.month(m)}
     val rows=month.filter{it.kind!="Opening"}
     var edit by rememberSaveable {mutableStateOf("")}
     var parent by rememberSaveable {mutableStateOf("")}
@@ -68,22 +83,21 @@ class MainActivity: ComponentActivity(){
     }
     fun cash(n:Long):String {
         if(hide)return "••••"
-        val x=if(rate.isEmpty()) n else euro(n,rate)
-        return String.format(Locale.US,"%,.2f",x.toBigDecimal().movePointLeft(2))+if(rate.isEmpty())" RON" else " EUR"
+        return tr.amount(n)
     }
     BackHandler(opening!=null && page!="Home"){page=if(page=="Form")back else "Home"}
-    Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=14.dp)){
+    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
+    Column(Modifier.safeDrawingPadding().imePadding().widthIn(max=660.dp).fillMaxSize().padding(horizontal=14.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
-            if(page=="Form") IconButton({page=back}){Icon(Icons.Default.Close,"Cancel")}
+            if(page=="Form") IconButton({page=back}){Icon(Icons.Default.Close,tr("Cancel","Anulează"))}
             Icon(painterResource(R.drawable.pocket),null,Modifier.size(36.dp),tint=Color.Unspecified)
             Spacer(Modifier.width(8.dp));T("Buzunar",25)
             Spacer(Modifier.weight(1f))
-            if(opening!=null&&page!="Form") IconButton({hide=!hide}){Icon(if(hide)Icons.Default.VisibilityOff else Icons.Default.Visibility,"Toggle amounts")}
+            if(opening!=null&&page!="Form") IconButton({hide=!hide}){Icon(if(hide)Icons.Default.VisibilityOff else Icons.Default.Visibility,tr("Toggle amounts","Arată sau ascunde sumele"))}
         }
         key(page,opening==null){
         val refresh=page=="Home" && cloud.linked && opening!=null
         val content:@Composable ()->Unit={
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
             if(opening==null||page=="Form"){
                 Editor(all.find{it.id==edit},all,parent,opening==null,{row->
                     scope.launch {
@@ -93,75 +107,61 @@ class MainActivity: ComponentActivity(){
                     }
                 },{row->scope.launch{dao.remove(row);page=back}})
             } else {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
                 if(page in listOf("History","Stats","Home")){
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        IconButton({period=m.minusMonths(1).toString()}){Icon(Icons.Default.ChevronLeft,"Previous month")}
+                        IconButton({period=m.minusMonths(1).toString()}){Icon(Icons.Default.ChevronLeft,tr("Previous month","Luna precedentă"))}
                         Box(Modifier.weight(1f).background(gray,round).clickable{period=YearMonth.now().toString()}.padding(10.dp),contentAlignment=Alignment.Center){
-                            T(m.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.US)),18)
+                            T(m.format(DateTimeFormatter.ofPattern("MMMM yyyy",tr.locale)),18)
                         }
-                        IconButton({period=m.plusMonths(1).toString()}){Icon(Icons.Default.ChevronRight,"Next month")}
+                        IconButton({period=m.plusMonths(1).toString()}){Icon(Icons.Default.ChevronRight,tr("Next month","Luna următoare"))}
                     }
                 }
                 when(page){
                     "Home" -> {
                         val bal=cash(all.balance(m))
                         Hero {
-                            T(if(m==YearMonth.now())"Available balance" else "Balance at month end",17,black)
-                            T(bal,if(bal.length>13)24 else 32,black)
-                            Row{
-                                listOf("Income","Expense").forEach { kind->
-                                    Column(Modifier.weight(1f)){
-                                        T(if(kind=="Income")"Income" else "Expenses",14,black)
-                                        T(cash(month.total(kind)),16,black)
-                                    }
-                                }
+                            T(if(m==YearMonth.now())tr("Available balance","Sold disponibil") else tr("Balance at month end","Sold la final de lună"),17,black)
+                            Money(bal,34)
+                            MetricPair { i->
+                                T(if(i==0)tr("Income","Venituri") else tr("Expenses","Cheltuieli"),14,black)
+                                Money(cash(month.total(if(i==0)"Income" else "Expense")),18)
                             }
                         }
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            listOf("Lent","Borrowed").forEach { k->
+                        MetricPair { i->
+                                val k=if(i==0)"Lent" else "Borrowed"
                                 val c=if(k=="Lent")green else red
-                                Column(Modifier.weight(1f).clip(round).background(c.copy(alpha=.14f)).clickable{page="Loans"}.padding(13.dp)){
-                                    T(if(k=="Lent")"Owed to you" else "You owe",14,c)
-                                    T(cash(all.outstanding(k,m)),17)
+                                Column(Modifier.fillMaxWidth().clip(round).background(c.copy(alpha=.14f)).clickable{page="Loans"}.padding(13.dp)){
+                                    T(if(k=="Lent")tr("Owed to you","Ai de primit") else tr("You owe","Ai de dat"),14,c)
+                                    Money(cash(all.outstanding(k,m)),17,Color.White)
                                 }
-                            }
                         }
                         Row(verticalAlignment=Alignment.CenterVertically){
-                            Box(Modifier.weight(1f)){T("Recent transactions",18)}
-                            TextButton({page="History"}){Text("View all")}
+                            Box(Modifier.weight(1f)){T(tr("Recent transactions","Ultimele tranzacții"),18)}
+                            TextButton({page="History"}){Text(tr("View all","Vezi tot"))}
                         }
-                        if(cloud.status.isNotBlank()) Text(cloud.status,fontSize=13.sp)
+                        if(cloud.status.isNotBlank()) Text(tr.syncText(cloud.status),fontSize=13.sp,color=Color.LightGray)
                         Transactions(rows.take(5),::cash){open(it)}
                     }
                     "History"->History(m,rows,::cash){open(it)}
-                    "Stats"->Stats(m,all,::cash)
+                    "Stats"->Stats(m,all,::cash){open(it)}
                     "Loans"->{
-                        T("Loans · all dates")
-                        Go("Add loan"){open(loan="new")}
+                        T(tr("Loans · all dates","Împrumuturi · toate datele"))
+                        Go(tr("Add loan","Adaugă împrumut")){open(loan="new")}
                         all.filter{it.kind in listOf("Lent","Borrowed")}.forEach { l->
                             val rest=all.remaining(l)
-                            Tile(l.title,l.kind+" · "+if(rest==0L)"Settled" else "Due "+l.due.ifEmpty{"—"},cash(rest),"Loan"){open(l)}
-                            if(rest>0) TextButton({open(loan=l.id)}){Text("Record repayment")}
-                            all.filter{it.parent==l.id}.forEach{r->Tile(r.kind,r.day,cash(r.cents),"Loan"){open(r)}}
+                            Tile(l.title,tr.label(l.kind)+" · "+if(rest==0L)tr("Settled","Achitat") else tr("Due ","Scadent la ")+if(l.due.isEmpty())"—" else tr.date(l.due),cash(rest),"Loan"){open(l)}
+                            if(rest>0) TextButton({open(loan=l.id)}){Text(tr("Record repayment","Adaugă rambursare"))}
+                            all.filter{it.parent==l.id}.forEach{r->Tile(tr.label(r.kind),tr.date(r.day),cash(r.cents),"Loan"){open(r)}}
                         }
                     }
                     "Settings"->{
-                        T("Settings")
+                        T(tr("Settings","Setări"))
+                        Preferences(tr,false,::applyDisplay)
+                        Tile(tr("Starting balance","Sold inițial"),tr.date(opening.day),cash(opening.cents),"Salary"){open(opening)}
+                        Tile(tr("Loans","Împrumuturi"),tr("Manage repayments","Gestionează rambursările"),"","Loan"){page="Loans"}
                         CloudSettings(cloud)
-                        Tile("Starting balance",opening.day,cash(opening.cents),"Salary"){open(opening)}
-                        Tile("Loans","Manage repayments","","Loan"){page="Loans"}
-                        T("Display currency")
-                        var fx by rememberSaveable{mutableStateOf(rate.ifBlank{"5.00"})}
-                        Field("1 EUR in RON · manual rate",fx){fx=it}
-                        Text("Entries stay in RON. Select EUR to apply the rate.")
-                        Choices(listOf("RON","EUR"),if(rate.isBlank())"RON" else "EUR"){currency->
-                            val s=fx.replace(',','.')
-                            if(currency=="RON" || (s.matches(Regex("[0-9]{1,3}([.][0-9]{1,6})?")) && s.toDouble()>=0.1)){
-                                rate=if(currency=="RON")"" else s
-                                prefs.edit().putString("rate",rate).apply()
-                            } else android.widget.Toast.makeText(ctx,"Invalid rate",0).show()
-                        }
-                        Text("Buzunar 0.2.0")
+                        Text("Buzunar 0.3.0")
                     }
                 }
             }
@@ -170,5 +170,7 @@ class MainActivity: ComponentActivity(){
         else Box(Modifier.weight(1f)){content()}
         }
         if(opening!=null&&page!="Form")Nav(page){if(it=="+")open() else page=it}
+    }
+}
     }
 }

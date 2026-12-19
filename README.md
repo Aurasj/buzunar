@@ -1,6 +1,6 @@
 # Buzunar
 
-Android 8+ personal ledger built with Kotlin, Room and Jetpack Compose. Enter amounts in RON. EUR is an optional display conversion. The local database works without a Google account.
+Android 8+ personal ledger built with Kotlin, Room and Jetpack Compose. Choose Romanian or English and RON or EUR at first launch or in Settings. New entries accept the selected currency. A manual EUR rate converts input to RON at save time. Existing entries are edited in RON to preserve exact amounts. Changing the rate only changes the display. The local database works without a Google account.
 
 ## Windows development
 

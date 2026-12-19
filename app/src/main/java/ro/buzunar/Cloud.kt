@@ -24,6 +24,7 @@ class Cloud {
 }
 
 @Composable fun rememberCloud(dao:Journal,ready:Boolean):Cloud{
+    val tr=LocalDisplay.current
     val ctx=LocalContext.current as Activity
     val prefs=remember{ctx.getSharedPreferences("settings",0)}
     val scope=rememberCoroutineScope()
@@ -72,30 +73,50 @@ class Cloud {
     LaunchedEffect(ready){if(ready && cloud.linked)authorize(false)}
     if(cloud.consent)AlertDialog(
         onDismissRequest={cloud.consent=false},
-        title={Text("Connect Google Sheets?")},
-        text={Text("Your balance, transactions, loans and notes will be sent to a Buzunar spreadsheet in the selected Google Drive. Apps with Drive access, including Dot, may read it. New Inbox rows are imported at launch or on refresh. Only edit Inbox in Sheets.")},
-        confirmButton={TextButton({cloud.consent=false;authorize(true)}){Text("Continue")}},
-        dismissButton={TextButton({cloud.consent=false}){Text("Cancel")}}
+        title={Text(tr("Connect Google Sheets?","Conectezi Google Sheets?"))},
+        text={Text(tr("Your balance, transactions, loans and notes will be sent to a Buzunar spreadsheet in the selected Google Drive. Apps with Drive access, including Dot, may read it. New Inbox rows are imported at launch or on refresh. Only edit Inbox in Sheets.","Soldul, tranzacțiile, împrumuturile și notițele vor fi salvate în fișierul Buzunar din Google Drive. Aplicațiile cu acces la Drive, inclusiv Dot, îl pot citi. La pornire sau actualizare importăm rândurile noi din Inbox. În Sheets modifică doar Inbox."))},
+        confirmButton={TextButton({cloud.consent=false;authorize(true)}){Text(tr("Continue","Continuă"))}},
+        dismissButton={TextButton({cloud.consent=false}){Text(tr("Cancel","Anulează"))}}
     )
     return cloud
 }
 @Composable fun CloudSettings(cloud:Cloud){
+    val tr=LocalDisplay.current
     val ctx=LocalContext.current
     val prefs=ctx.getSharedPreferences("settings",0)
     T("Google Sheets",18)
-    if(cloud.status.isNotBlank())Text(cloud.status)
+    if(cloud.status.isNotBlank())Text(tr.syncText(cloud.status))
     if(!cloud.busy){
         if(cloud.linked){
-            Go("Sync now"){cloud.ask()}
+            Go(tr("Sync now","Sincronizează acum")){cloud.ask()}
             TextButton({
                 val id=prefs.getString("sheet",null)
                 ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://docs.google.com/spreadsheets/d/"+id+"/edit")))
-            }){Text("Open spreadsheet")}
+            }){Text(tr("Open spreadsheet","Deschide foaia de calcul"))}
             TextButton({
                 prefs.edit().putBoolean("sync",false).apply()
                 cloud.linked=false
                 cloud.status="Sync paused. Your spreadsheet remains in Drive."
-            }){Text("Pause sync")}
-        }else Go(if(prefs.contains("sheet"))"Resume sync" else "Connect Google Sheets"){cloud.consent=true}
+            }){Text(tr("Pause sync","Pune sincronizarea pe pauză"))}
+        }else Go(if(prefs.contains("sheet"))tr("Resume sync","Reia sincronizarea") else tr("Connect Google Sheets","Conectează Google Sheets")){cloud.consent=true}
+    }
+}
+
+fun Display.syncText(message:String):String{
+    if(!ro)return message
+    return when {
+        message.startsWith("Synced ")->message.replaceFirst("Synced ","Sincronizat la ").replace(" imported"," importate").replace("Check Inbox rows","Verifică în Inbox rândurile")
+        message.startsWith("Last sync ")->message.replaceFirst("Last sync ","Ultima sincronizare la ")
+        message.startsWith("Google sign-in failed")->"Conectarea la Google a eșuat. Verifică setările OAuth."
+        message.startsWith("Access denied")->"Acces refuzat. Verifică permisiunile Google."
+        message.startsWith("Google quota")->"Limita Google a fost atinsă. Încearcă mai târziu."
+        message.startsWith("Network unavailable")->"Nu există conexiune. Datele rămân pe telefon."
+        message.startsWith("Spreadsheet unavailable")->"Fișier indisponibil. Verifică Google Drive."
+        message.startsWith("Sync paused")->"Sincronizare oprită. Fișierul rămâne în Drive."
+        message.startsWith("Google connection cancelled")->"Conectare anulată."
+        message=="Connecting…"->"Se conectează…"
+        message.contains("Inbox")->"Verifică numele coloanelor din Inbox."
+        message.isBlank()->""
+        else->"Sincronizare incompletă. Încearcă din nou din Setări."
     }
 }

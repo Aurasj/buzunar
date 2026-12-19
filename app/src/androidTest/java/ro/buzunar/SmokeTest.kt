@@ -19,6 +19,8 @@ class SmokeTest {
         ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(n)
     }
     @Test fun createSpendRecreateAndReview(){
+        tap("English")
+        tap("Continue")
         enter("1000")
         tap("Save balance")
         waitFor("1,000.00 RON")
@@ -32,6 +34,7 @@ class SmokeTest {
         tap("Calendar")
         waitFor("Total  -3.25 RON")
         ui.onNodeWithText("Stats").performClick()
+        tap("Full breakdown")
         waitFor("Closing balance   996.75 RON")
     }
 }
