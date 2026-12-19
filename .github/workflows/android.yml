@@ -27,8 +27,17 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
-          echo no | avdmanager create avd -n test -k "system-images;android-34;google_apis;x86_64" --force
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -p "$ANDROID_AVD_HOME/test.avd" -k "system-images;android-34;google_apis;x86_64" --force
+          if [ ! -f "$ANDROID_AVD_HOME/test.ini" ]; then
+            test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
+          fi
+          emulator -list-avds
           emulator -avd test -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 2048 > /tmp/emulator.log 2>&1 &
+          sleep 4
+          kill -0 $! || { cat /tmp/emulator.log; exit 1; }
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail /tmp/emulator.log; exit 1; }
           adb shell input keyevent 82
           gradle --no-daemon connectedDebugAndroidTest
