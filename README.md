@@ -21,7 +21,7 @@ Most expense trackers expect you to tap through forms every time you buy somethi
 
 ```mermaid
 flowchart LR
-    You["You<br/>(voice or text)"] -->|"I spent 5 lei on the bus"| Agent["AI Agent (e.g. Dot)"]
+    You["You<br/>(voice or text)"] -->|"I spent €5 on the bus"| Agent["AI Agent (e.g. Dot)"]
     Agent -->|"Appends literal row"| Inbox["Google Sheet · Inbox"]
     Inbox -->|"Auto-import on open<br/>or pull-to-refresh"| App["Buzunar Android App<br/>(Room ledger on phone)"]
     App -->|"Updates snapshot<br/>& estimates"| Sheet["Summary · Ledger · Processed"]
@@ -38,11 +38,13 @@ flowchart LR
 
 | You say | What the agent does |
 | --- | --- |
-| *"I spent 5 lei on the bus"* | Appends an `Expense` row to `Inbox` (`RON: 5`, `Category: Transport`). |
-| *"Log my salary of 4,500 lei"* | Appends an `Income` row to `Inbox`. |
-| *"I lent Alex 100 lei, due Friday"* | Appends a `Lent` row with `Category: Loan` and `Due` date. |
-| *"Alex paid me back 100 lei"* | Looks up the original loan ID in `Ledger` and appends a `Received` row. |
-| *"Can I afford a 120 lei purchase today?"* | Reads `Summary` (with last sync time) and compares against today's allowance, payday funds, and weekly target — without logging it. |
+| *"I spent €5 on the bus"* | Converts to RON using your rate and appends an `Expense` row to `Inbox` (`Category: Transport`). |
+| *"Log my salary of €1,500"* | Converts to RON using your rate and appends an `Income` row to `Inbox`. |
+| *"I lent Alex €20, due Friday"* | Appends a `Lent` row in RON with `Category: Loan` and `Due` date. |
+| *"Alex paid me back €20"* | Looks up the original loan ID in `Ledger` and appends a `Received` row in RON. |
+| *"Can I afford a €30 purchase today?"* | Reads `Summary` (with last sync time) and compares against today's allowance, payday funds, and weekly target — without logging it. |
+
+*The ledger and Google Sheet store amounts in **RON**, so when you mention EUR the agent converts using the rate you confirm (and asks if it's missing or ambiguous).*
 
 ### Spreadsheet layout
 
