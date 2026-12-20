@@ -9,6 +9,7 @@ Tell your agent what you spent, earned, lent, or repaid — it updates your ledg
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![Google Sheets](https://img.shields.io/badge/Sync-Google%20Sheets-0F9D58?logo=googlesheets&logoColor=white)
 ![Version](https://img.shields.io/badge/version-0.5.0-25272B)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
 **[Download latest APK (v0.5.0)](https://github.com/Aurasj/buzunar/releases/latest)** · **[Agent Guide (`AGENTS.md`)](AGENTS.md)** · English & Romanian · RON & EUR
 
@@ -105,3 +106,9 @@ That command and the manual **Buzunar Android** GitHub Actions workflow produce 
 - **Google Sheets OAuth:** To enable sync in your own build, enable the Google Sheets API in Google Cloud and register an Android OAuth client for package `ro.buzunar` with your signing certificate's SHA-1. Add test users if the consent screen is in testing mode. The app requests only the `drive.file` scope.
 
 See [`AGENTS.md`](AGENTS.md) for code conventions, Room migrations, backup compatibility, and release steps.
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).
