@@ -69,9 +69,24 @@ flowchart LR
 - **Recurring transactions** — Daily, weekly, monthly, or yearly schedules for income and expenses, with pause/resume, stop (keeping history), and duplicate checks.
 - **Budget & payday planning** — Advisory Monday–Sunday weekly target plus payday (days 1–31; short months use the last day). Reserves scheduled expenses and loan repayments due before payday, and calculates remaining allowance for today separately from the recalculated daily average.
 - **Custom categories** — Built-in categories plus custom income/expense presets with icons and colors.
-- **Home screen widgets** — **2×2** and **4×2** widgets showing today's spending vs. the completed-day monthly average, transaction counts, a quick `+` add button, and a 7-day spending chart on the 4×2 widget.
 - **Privacy-friendly alerts** — Optional notifications for posted/upcoming recurring payments, due loans, monthly reports, new Dot imports, backup failures, and a Sunday ~8 pm weekly summary (counts and percentage changes, no amounts).
 - **Bilingual & multi-currency** — English and Romanian UI. Ledger totals are stored in integer RON cents; optional EUR entry and display use a manual exchange rate.
+
+---
+
+## Home screen widgets
+
+Buzunar ships with two polished, dark-themed Android widgets that stay in sync with your ledger automatically (in English or Romanian, RON or EUR):
+
+| Widget | What you get |
+| --- | --- |
+| **Buzunar 2×2** | Today's spending, color-coded trend vs. your completed-day monthly average (`↓` green / `↑` coral), transaction counts for today and this month, and a quick `+` button to log a transaction straight from the home screen. |
+| **Buzunar 4×2** | Everything in the 2×2 widget plus a crisp **7-day spending bar chart** with today highlighted. |
+
+To add one: long-press your home screen → **Widgets** → **Buzunar** → choose **2×2** or **4×2**. Tapping the widget opens the app; tapping `+` jumps straight to the add form.
+
+> [!NOTE]
+> Widgets display today's spending without requiring biometric unlock.
 
 ---
 
