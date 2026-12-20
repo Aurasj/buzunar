@@ -1,41 +1,97 @@
 # Buzunar
 
-Buzunar is an Android expense tracker built for AI agents like Dot. Tell Dot **“I spent 5 lei on the bus”** and it can record the expense for you. You don’t have to open the app or fill out a form.
+**An Android expense tracker built for AI agents like Dot.**
 
-**[Download the latest APK](https://github.com/Aurasj/buzunar/releases/latest)** · Android 8.0+ · English and Romanian · RON and EUR
+Tell your agent what you spent, earned, lent, or repaid — it updates your ledger automatically through Google Sheets, so you don’t have to open the app or fill out forms yourself.
 
-## How it works with Dot
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
+![Google Sheets](https://img.shields.io/badge/Sync-Google%20Sheets-0F9D58?logo=googlesheets&logoColor=white)
+![Version](https://img.shields.io/badge/version-0.5.0-25272B)
 
-1. Connect Google Sheets in **Settings**. Buzunar creates a private spreadsheet in your Google Drive.
-2. Give Dot or another trusted agent permission to read and edit that spreadsheet.
-3. Speak or type naturally. The agent adds a row to the spreadsheet’s **Inbox**. Buzunar checks and imports it automatically the next time you open the app. Pull down on Home to sync immediately.
+**[Download latest APK (v0.5.0)](https://github.com/Aurasj/buzunar/releases/latest)** · **[Agent Guide (`AGENTS.md`)](AGENTS.md)** · English & Romanian · RON & EUR
 
-Try asking **“Log my salary of 4,500 lei”** or **“How much can I spend today before payday?”** The agent answers from the last sync. Possible duplicates wait for your confirmation. Edit or delete existing transactions in the app.
+---
 
-Buzunar also works offline with manual entry. No bank connection is required. [Agent integration guide](AGENTS.md)
+## Built for AI agents (like Dot)
 
-## Getting started
+Most expense trackers expect you to tap through forms every time you buy something. **Buzunar flips that workflow:** you keep talking to your AI agent (such as Dot), and it logs transactions for you directly into a private Google Sheet that Buzunar owns.
 
-Download the APK under **Assets** and open it on your phone. To update, install over the existing app without uninstalling. Choose your language and currency, then enter your opening balance. Amounts are stored in RON cents. EUR uses a manual exchange rate. Existing entries are edited in RON.
+```mermaid
+flowchart LR
+    You["You<br/>(voice or text)"] -->|"I spent 5 lei on the bus"| Agent["AI Agent (e.g. Dot)"]
+    Agent -->|"Appends literal row"| Inbox["Google Sheet · Inbox"]
+    Inbox -->|"Auto-import on open<br/>or pull-to-refresh"| App["Buzunar Android App<br/>(Room ledger on phone)"]
+    App -->|"Updates snapshot<br/>& estimates"| Sheet["Summary · Ledger · Processed"]
+    Sheet -.->|"Reads latest synced state"| Agent
+```
 
-- **Home** shows today’s transactions, one-tap favorites and a weekly budget bar. Tap the bar for details. Red shows spending above your target.
-- **History** groups entries by day and supports calendar filters and searches with or without accents.
-- **Stats** compares months and breaks down spending by category.
-- **Settings** manages loans, recurring entries, categories, alerts, backups and app lock. Record repayments against the original loan.
+### How to set it up
 
-Set your weekly target and payday under **Budget & payday**. Weeks run Monday through Sunday. The estimate reserves recurring expenses and outstanding loan payments due before payday. Today’s remaining allowance accounts for spending already made. Record salary separately when it arrives.
+1. Connect **Google Sheets** in **Settings** — Buzunar creates a private `Buzunar` spreadsheet in your Google Drive (using only the `drive.file` scope).
+2. Grant Dot (or another trusted AI agent) read/write access to that spreadsheet and share the rules in [`AGENTS.md`](AGENTS.md).
+3. Talk or type naturally — the agent appends a row to **Inbox**. Buzunar validates and imports it automatically the next time you open the app, or right away when you pull down on **Home**.
 
-## Privacy and recovery
+### Example prompts for your agent
 
-Sync sends balances, transactions, notes and budget estimates to Google Sheets. Anyone with spreadsheet access can read them. Pausing sync leaves the file in Drive. A fresh setup creates a new spreadsheet.
+| You say | What the agent does |
+| --- | --- |
+| *"I spent 5 lei on the bus"* | Appends an `Expense` row to `Inbox` (`RON: 5`, `Category: Transport`). |
+| *"Log my salary of 4,500 lei"* | Appends an `Income` row to `Inbox`. |
+| *"I lent Alex 100 lei, due Friday"* | Appends a `Lent` row with `Category: Loan` and `Due` date. |
+| *"Alex paid me back 100 lei"* | Looks up the original loan ID in `Ledger` and appends a `Received` row. |
+| *"Can I afford a 120 lei purchase today?"* | Reads `Summary` (with last sync time) and compares against today's allowance, payday funds, and weekly target — without logging it. |
 
-The eye button requires biometrics to reveal hidden totals. App lock is separate. Individual entries, report details and widget spending can remain visible. Optional weekly notifications show counts and percentage changes without amounts.
+### Spreadsheet layout
 
-Export an encrypted `.buzunar` backup and verify it using the restore preview. Keep the password separately. The import limit is 16 MiB. Daily backups require persistent read and write access. The local recovery copy is lost if you uninstall or clear app data. Restoring replaces local records and pauses sync and daily backups.
+| Sheet | Who writes | Purpose |
+| --- | --- | --- |
+| **Summary** | Buzunar | Last sync time, balance, loan totals, weekly budget, payday estimates, pending duplicates, rejected rows, and month-to-date comparisons. |
+| **Ledger** | Buzunar | Full transaction history including `ID`, `LoanID`, `Due`, and signed `ChangeRON`. |
+| **Inbox** | AI agent | Append-only queue for new rows (`ID`, `Date`, `Type`, `RON`, `Category`, `Title`, `Note`, `LoanID`, `Due`). |
+| **Processed** | Buzunar | IDs already handled (imported or skipped) so entries are never imported twice. |
 
-## Windows development
+> [!NOTE]
+> Possible duplicates wait for your confirmation on the phone, and invalid rows are reported by row number in **Summary**. Edits and deletions happen in the app. Buzunar also works **100% offline** with manual entry and requires no bank connection.
 
-Use Git, JDK 21, Android SDK Platform 35, Build Tools 34.0.0 and Platform Tools. Set `JAVA_HOME` and `ANDROID_HOME`. The Gradle 8.9 wrapper is included.
+---
+
+## App features
+
+- **Home** — Monthly balance card, income/expense and loan summaries, collapsible weekly budget bar (red shows spending over target), payday allowance, one-tap favorites with undo, today's transactions, and pull-to-refresh sync with an unsynced-changes indicator.
+- **History** — Day-grouped collapsible list, calendar filter view, and accent-insensitive search across titles, categories, notes, and types.
+- **Stats** — Monthly expense overview, income vs. net savings/deficit, interactive month-to-month comparison, category breakdown, and expandable monthly report (opening/closing balance, net loan flow, daily average, largest expense, savings rate).
+- **Loans** — Track money `Lent` and `Borrowed` with optional due dates, link `Received`/`Paid` repayments to the original loan, and prevent overpayments or backdated repayments.
+- **Recurring transactions** — Daily, weekly, monthly, or yearly schedules for income and expenses, with pause/resume, stop (keeping history), and duplicate checks.
+- **Budget & payday planning** — Advisory Monday–Sunday weekly target plus payday (days 1–31; short months use the last day). Reserves scheduled expenses and loan repayments due before payday, and calculates remaining allowance for today separately from the recalculated daily average.
+- **Custom categories** — Built-in categories plus custom income/expense presets with icons and colors.
+- **Home screen widgets** — **2×2** and **4×2** widgets showing today's spending vs. the completed-day monthly average, transaction counts, a quick `+` add button, and a 7-day spending chart on the 4×2 widget.
+- **Privacy-friendly alerts** — Optional notifications for posted/upcoming recurring payments, due loans, monthly reports, new Dot imports, backup failures, and a Sunday ~8 pm weekly summary (counts and percentage changes, no amounts).
+- **Bilingual & multi-currency** — English and Romanian UI. Ledger totals are stored in integer RON cents; optional EUR entry and display use a manual exchange rate.
+
+---
+
+## Privacy, security & recovery
+
+- **Google Sheets data** — Syncing uploads balances, transactions, loans, notes, and budget estimates to the `Buzunar` spreadsheet in your Google Drive. Anyone granted access to that sheet can read it. Pausing sync keeps the file in Drive; a fresh setup creates a new spreadsheet.
+- **Biometrics & App Lock** — The eye button uses strong biometrics to reveal hidden totals. App Lock is separate, supports biometrics or device screen lock, re-locks in the background, and sets `FLAG_SECURE` to block screenshots and recents previews. Note that individual entries, report details, and home screen widgets can remain visible.
+- **Encrypted backups** — Manual and automatic daily `.buzunar` backups are encrypted with **AES-256-GCM** using **PBKDF2-HMAC-SHA256** (600,000 iterations, minimum 10-character password). Keep your password separately — it cannot be recovered. Import limit is 16 MiB.
+- **Safe restores** — Daily backups store an Android Keystore-wrapped password and keep a local atomic recovery copy (`noBackupFilesDir`, deleted if you uninstall or clear app data). Restoring always shows a preview first, replaces local records, and pauses sync and daily backups. Android auto-backup is disabled (`allowBackup="false"`).
+
+---
+
+## Installation
+
+1. Download **`Buzunar-0.5.0.apk`** (and optional `.sha256` checksum) from the **[latest release](https://github.com/Aurasj/buzunar/releases/latest)**.
+2. Open the APK on an Android 8.0+ phone. To update, install over the existing app without uninstalling (must be signed with the same key).
+3. Pick your language and currency, enter your opening balance, and optionally connect Google Sheets in **Settings**.
+
+---
+
+## Building from source (Windows)
+
+Requirements: **Git**, **JDK 17** (or 21), **Android SDK Platform 35**, **Build Tools 34.0.0**, and **Platform Tools** with `JAVA_HOME` and `ANDROID_HOME` set. The Gradle 8.9 wrapper is included.
 
 ```powershell
 git clone https://github.com/Aurasj/buzunar.git
@@ -43,6 +99,9 @@ Set-Location buzunar
 .\gradlew.bat :app:testReleaseUnitTest :app:assembleRelease
 ```
 
-This command and the manual GitHub Actions workflow produce unsigned APKs. On the configured signing PC, `.\deploy.ps1 -BuildOnly` creates a signed APK at `app/build/usb/outputs/apk/release/Buzunar.apk`. Run `.\deploy.ps1` to install it over USB. Signing credentials live outside the repository in `%LOCALAPPDATA%\Buzunar\Signing`.
+That command and the manual **Buzunar Android** GitHub Actions workflow produce unsigned APKs.
 
-For Sheets integration, enable the Google Sheets API and register an Android OAuth client for `ro.buzunar` with the signing certificate’s SHA-1. Add test users if required. The app requests the `drive.file` scope.
+- **Local signing & USB deploy:** On a configured signing machine, `.\deploy.ps1 -BuildOnly` outputs a signed APK to `app/build/usb/outputs/apk/release/Buzunar.apk`, and `.\deploy.ps1` installs it over USB. Signing keys live outside the repo in `%LOCALAPPDATA%\Buzunar\Signing`.
+- **Google Sheets OAuth:** To enable sync in your own build, enable the Google Sheets API in Google Cloud and register an Android OAuth client for package `ro.buzunar` with your signing certificate's SHA-1. Add test users if the consent screen is in testing mode. The app requests only the `drive.file` scope.
+
+See [`AGENTS.md`](AGENTS.md) for code conventions, Room migrations, backup compatibility, and release steps.
