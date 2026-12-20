@@ -11,3 +11,11 @@ local.properties
 .kotlin/
 *.p12
 *.dpapi
+*.buzunar
+*.aab
+*.apks
+*.pem
+*.key
+*.db
+*.db-shm
+*.db-wal
